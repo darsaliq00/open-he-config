@@ -3,7 +3,7 @@
 import copy
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QHeaderView, QInputDialog,
                                QPushButton, QSpinBox, QTableWidget, QVBoxLayout, QWidget)
 
@@ -17,18 +17,69 @@ from . import appsettings
 
 
 class PadView(QWidget):
-    """Both sticks, both triggers and the buttons held, as the game sees them."""
+    """A controller drawing that shows which key drives each part, and lights up what the game sees."""
+
+    W, H = 820, 480
 
     def __init__(self):
         super().__init__()
         self.axes = dict.fromkeys(("LX", "LY", "RX", "RY", "LT", "RT"), 0.0)
         self.pressed: set[str] = set()
-        self.setMinimumSize(620, 190)
+        self.keys: dict[str, str] = {}          # controller input -> key label(s) bound to it
+        self.setMinimumSize(self.W, self.H)
+
+    def set_bindings(self, bindings: list[dict]):
+        keys: dict[str, list[str]] = {}
+        for b in bindings:
+            keys.setdefault(b["target"], [])
+            if b["key"] not in keys[b["target"]]:
+                keys[b["target"]].append(b["key"])
+        self.keys = {t: " / ".join(k) for t, k in keys.items()}
+        self.update()
 
     def show_state(self, axes, pressed):
         if axes != self.axes or pressed != self.pressed:
             self.axes, self.pressed = dict(axes), set(pressed)
             self.update()
+
+    # ---------- drawing helpers ----------
+
+    def _active(self, target: str) -> bool:
+        a = self.axes
+        if target in self.pressed:
+            return True
+        if target in ("LT", "RT"):
+            return a[target] > 0.05
+        if target[:2] in ("LX", "LY", "RX", "RY"):
+            v = a[target[:2]]
+            return v > 0.1 if target[2] == "+" else v < -0.1
+        return False
+
+    def _chip(self, qp, target: str, x: float, y: float, align: str = "c"):
+        """Key label for `target`, anchored at (x, y): c = centred, l = starts at x, r = ends at x."""
+        text = self.keys.get(target)
+        if not text:
+            return
+        fm = qp.fontMetrics()
+        w, h = fm.horizontalAdvance(text) + 14, 20
+        left = x - w / 2 if align == "c" else x if align == "l" else x - w
+        rect = QRectF(left, y - h / 2, w, h)
+        on = self._active(target)
+        qp.setPen(QPen(QColor(theme.ACCENT), 1.2))
+        qp.setBrush(QColor(theme.ACCENT) if on else QColor(theme.ACCENT_SOFT))
+        qp.drawRoundedRect(rect, 6, 6)
+        qp.setPen(QColor("#ffffff" if on else theme.ACCENT))
+        qp.drawText(rect, Qt.AlignCenter, text)
+
+    def _part(self, qp, on: bool):
+        qp.setPen(QPen(QColor(theme.ACCENT if on else "#c9d0da"), 1.4))
+        qp.setBrush(QColor(theme.ACCENT) if on else QColor("#fafbfc"))
+
+    def _caption(self, qp, rect: QRectF, text: str, on: bool):
+        qp.setPen(QColor("#ffffff" if on else theme.MUTED))
+        qp.drawText(rect, Qt.AlignCenter, text)
+
+    # ---------- painting ----------
 
     def paintEvent(self, _):
         qp = QPainter(self)
@@ -36,46 +87,128 @@ class PadView(QWidget):
         f = QFont()
         f.setFamilies(["Segoe UI"])
         f.setPointSizeF(8.5)
+        f.setWeight(QFont.DemiBold)
         qp.setFont(f)
         a = self.axes
+        k = 1.3                                   # controller scale; key labels keep their own size
+        cx, cy = self.width() / 2, 240
 
-        def stick(cx, title, x, y):
-            r = 58
-            qp.setPen(QPen(QColor(theme.LINE), 1.5))
+        def P(dx, dy):
+            return cx + dx * k, cy + dy * k
+
+        # triggers and bumpers, behind the body
+        for name, dx, sign in (("LT", -215, -1), ("RT", 125, 1)):
+            x, y = P(dx, -175)
+            r = QRectF(x, y, 90 * k, 26 * k)
+            self._part(qp, False)
+            qp.drawRoundedRect(r, 10, 10)
+            if a[name] > 0:
+                qp.setPen(Qt.NoPen)
+                qp.setBrush(QColor(theme.ACCENT))
+                qp.drawRoundedRect(QRectF(x, y, r.width() * a[name], r.height()), 10, 10)
+            self._caption(qp, r, f"{name} {a[name] * 100:.0f}%", a[name] > 0.5)
+            self._chip(qp, name, r.left() - 8 if sign < 0 else r.right() + 8, r.center().y(),
+                       "r" if sign < 0 else "l")
+        for name, dx, sign in (("LB", -210, -1), ("RB", 110, 1)):
+            x, y = P(dx, -139)
+            r = QRectF(x, y, 100 * k, 22 * k)
+            on = name in self.pressed
+            self._part(qp, on)
+            qp.drawRoundedRect(r, 10, 10)
+            self._caption(qp, r, name, on)
+            self._chip(qp, name, r.left() - 8 if sign < 0 else r.right() + 8, r.center().y(),
+                       "r" if sign < 0 else "l")
+
+        # body
+        body = QPainterPath()
+        x, y = P(-210, -110)
+        body.addRoundedRect(QRectF(x, y, 420 * k, 160 * k), 70 * k, 70 * k)
+        for gdx in (-165, 165):
+            grip = QPainterPath()
+            grip.addEllipse(QPointF(*P(gdx, 55)), 68 * k, 100 * k)
+            body = body.united(grip)
+        qp.setPen(QPen(QColor("#c9d0da"), 1.5))
+        qp.setBrush(QColor("#eef1f5"))
+        qp.drawPath(body)
+
+        def stick(name, x, y, ax, ay, click):
+            r = 34 * k
+            on = click in self.pressed
+            qp.setPen(QPen(QColor(theme.ACCENT if on else "#c9d0da"), 2 if on else 1.4))
             qp.setBrush(QColor("#fafbfc"))
-            qp.drawEllipse(QPointF(cx, 80), r, r)
-            qp.drawLine(QPointF(cx - r, 80), QPointF(cx + r, 80))
-            qp.drawLine(QPointF(cx, 80 - r), QPointF(cx, 80 + r))
+            qp.drawEllipse(QPointF(x, y), r, r)
             qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor(theme.ACCENT))
-            qp.drawEllipse(QPointF(cx + x * (r - 9), 80 - y * (r - 9)), 9, 9)
-            qp.setPen(QColor(theme.MUTED))
-            qp.drawText(QRectF(cx - 70, 144, 140, 18), Qt.AlignCenter, f"{title}  {x:+.2f}, {y:+.2f}")
+            moved = abs(a[ax]) > 0.05 or abs(a[ay]) > 0.05
+            qp.setBrush(QColor(theme.ACCENT) if moved or on else QColor("#9aa3b1"))
+            qp.drawEllipse(QPointF(x + a[ax] * (r - 15), y - a[ay] * (r - 15)), 15, 15)
+            self._chip(qp, f"{ay}+", x, y - r - 14)
+            self._chip(qp, f"{ay}-", x, y + r + 14)
+            self._chip(qp, f"{ax}-", x - r - 8, y, "r")
+            self._chip(qp, f"{ax}+", x + r + 8, y, "l")
+            side = -1 if name == "L" else 1
+            self._chip(qp, click, x + side * (r * 0.75 + 4), y + r * 0.75 + 4, "r" if side < 0 else "l")
 
-        def trigger(x, title, v):
-            h = 116
-            qp.setPen(QPen(QColor(theme.LINE), 1.5))
-            qp.setBrush(QColor("#fafbfc"))
-            qp.drawRoundedRect(QRectF(x, 22, 22, h), 5, 5)
-            qp.setPen(Qt.NoPen)
-            qp.setBrush(QColor(theme.ACCENT))
-            qp.drawRoundedRect(QRectF(x, 22 + h * (1 - v), 22, h * v), 5, 5)
-            qp.setPen(QColor(theme.MUTED))
-            qp.drawText(QRectF(x - 20, 144, 62, 18), Qt.AlignCenter, f"{title} {v * 100:.0f}%")
+        stick("L", *P(-130, -40), "LX", "LY", "LS")
+        stick("R", *P(70, 40), "RX", "RY", "RS")
 
-        trigger(10, "LT", a["LT"])
-        stick(140, "Left", a["LX"], a["LY"])
-        stick(300, "Right", a["RX"], a["RY"])
-        trigger(400, "RT", a["RT"])
-        x, y = 450, 22
-        for i, b in enumerate(G.BUTTONS):
-            on = b in self.pressed
-            rect = QRectF(x + (i % 3) * 56, y + (i // 3) * 26, 50, 21)
-            qp.setPen(QPen(QColor(theme.ACCENT if on else theme.LINE), 1.2))
-            qp.setBrush(QColor(theme.ACCENT) if on else QColor("#fafbfc"))
-            qp.drawRoundedRect(rect, 5, 5)
-            qp.setPen(QColor("#ffffff" if on else theme.MUTED))
-            qp.drawText(rect, Qt.AlignCenter, b)
+        # d-pad
+        dx, dy = P(-70, 40)
+        arm, half = 17 * k, 11 * k
+        arms = (("UP", 0, -1), ("DOWN", 0, 1), ("LEFT", -1, 0), ("RIGHT", 1, 0))
+        for name, ox, oy in sorted(arms, key=lambda t: t[0] in self.pressed):   # held arms drawn on top
+            on = name in self.pressed
+            self._part(qp, on)
+            qp.drawRoundedRect(QRectF(dx + ox * arm - half, dy + oy * arm - half, 2 * half, 2 * half), 4, 4)
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(QColor("#fafbfc"))
+        qp.drawRect(QRectF(dx - half + 1, dy - half + 1, 2 * half - 2, 2 * half - 2))
+        reach = arm + half
+        self._chip(qp, "UP", dx, dy - reach - 14)
+        self._chip(qp, "DOWN", dx, dy + reach + 14)
+        self._chip(qp, "LEFT", dx - reach - 6, dy, "r")
+        self._chip(qp, "RIGHT", dx + reach + 6, dy, "l")
+
+        # face buttons
+        bx, by = P(130, -40)
+        gap, br = 30 * k, 14 * k
+        for name, ox, oy in (("Y", 0, -1), ("B", 1, 0), ("A", 0, 1), ("X", -1, 0)):
+            on = name in self.pressed
+            x, y = bx + ox * gap, by + oy * gap
+            self._part(qp, on)
+            qp.drawEllipse(QPointF(x, y), br, br)
+            self._caption(qp, QRectF(x - br, y - br, 2 * br, 2 * br), name, on)
+        self._chip(qp, "Y", bx, by - gap - br - 13)
+        self._chip(qp, "A", bx, by + gap + br + 13)
+        self._chip(qp, "B", bx + gap + br + 6, by, "l")
+        self._chip(qp, "X", bx - gap - br - 6, by, "r")
+
+        # view, menu and guide buttons
+        small = QFont(f)
+        small.setPointSizeF(7.5)
+        for name, ddx, text in (("BACK", -40, "View"), ("START", 40, "Menu")):
+            on = name in self.pressed
+            x, y = P(ddx, -50)
+            r = QRectF(x - 19 * k, y, 38 * k, 18 * k)
+            self._part(qp, on)
+            qp.drawRoundedRect(r, 9, 9)
+            qp.setFont(small)
+            self._caption(qp, r, text, on)
+            qp.setFont(f)
+            self._chip(qp, name, x, r.bottom() + 14)
+        on = "GUIDE" in self.pressed
+        gx, gy = P(0, -82)
+        self._part(qp, on)
+        qp.drawEllipse(QPointF(gx, gy), 16 * k, 16 * k)
+        qp.setFont(small)
+        self._caption(qp, QRectF(gx - 20 * k, gy - 16 * k, 40 * k, 32 * k), "Guide", on)
+        qp.setFont(f)
+        self._chip(qp, "GUIDE", gx, gy - 16 * k - 13)
+
+        # what each stick reads
+        qp.setPen(QColor(theme.MUTED))
+        qp.drawText(QRectF(0, self.height() - 22, self.width(), 18), Qt.AlignCenter,
+                    f"Left stick {a['LX']:+.2f}, {a['LY']:+.2f}    ·    Right stick {a['RX']:+.2f}, {a['RY']:+.2f}"
+                    "    ·    Blue labels are your keys; they light up while pressed")
 
 
 class Notifier(QObject):
@@ -97,7 +230,7 @@ class GamepadPage(QWidget):
         v.addWidget(label("Gamepad", "bigheading"))
 
         c, cv = card()
-        c.setMaximumWidth(860)
+        c.setMaximumWidth(900)
         cv.addWidget(label("Analog keys as a controller", "heading"))
         t = label("Bound keys act as an Xbox controller: press W halfway and the stick moves halfway. Games, "
                   "Steam and Xbox Remote Play see a normal wired controller. Ctrl+Alt+J turns it off from inside a "
@@ -123,7 +256,7 @@ class GamepadPage(QWidget):
         v.addWidget(c)
 
         c, cv = card()
-        c.setMaximumWidth(860)
+        c.setMaximumWidth(900)
         cv.addWidget(label("Profile", "heading"))
         h = QHBoxLayout()
         self.pick = QComboBox()
@@ -210,6 +343,7 @@ class GamepadPage(QWidget):
         for b in p["bindings"]:
             self._add_row(b)
         self.btn_delete.setText("Reset" if p["name"] in G.BUILT_IN else "Delete")
+        self.view.set_bindings(p["bindings"])
         self._loading = False
         self.engine.set_profile(self.profile)
         self._check()
@@ -272,6 +406,7 @@ class GamepadPage(QWidget):
             return
         self.profile = self._collect()
         self.engine.set_profile(self.profile)
+        self.view.set_bindings(self.profile["bindings"])
         self._check()
         self.note.setText(self.note.text() + ("  " if self.note.text() else "") + "Not saved yet.")
 
