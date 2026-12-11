@@ -130,7 +130,12 @@ def write_keys(request, keys: list[dict], changes: dict) -> list[dict]:
     Returns the updated entries. Raises ReadError if the keyboard does not
     answer or a value does not read back as written.
     """
-    fields = [_raw(k, name, value) for k in keys for name, value in changes.items()]
+    return write_each(request, [(k, changes) for k in keys])
+
+
+def write_each(request, items: list[tuple[dict, dict]]) -> list[dict]:
+    """Like write_keys, but each key gets its own changes: [(key, changes), ...]."""
+    fields = [_raw(k, name, value) for k, changes in items for name, value in changes.items()]
     for i in range(0, len(fields), p.KEY_FIELDS_PER_REPORT):
         _ask(request, p.req_set_key_fields(fields[i:i + p.KEY_FIELDS_PER_REPORT]))
     got = {}
@@ -138,13 +143,13 @@ def write_keys(request, keys: list[dict], changes: dict) -> list[dict]:
         chunk = [(k, layout) for k, layout, _ in fields[i:i + p.KEY_FIELDS_PER_REPORT]]
         got.update({(k, layout): v for k, layout, v in p.parse_key_fields(_ask(request, p.req_key_fields(chunk)))})
     updated = {k["id"]: {kk: vv for kk, vv in k.items() if not (kk == "socd" and "clear_advanced" in changes)}
-               for k in keys}
+               for k, changes in items}
     for key_id, layout, value in fields:
         if got.get((key_id, layout)) != value:
             raise ReadError(f"{_NAMES[layout]} of key 0x{key_id:02X} reads back as {got.get((key_id, layout))}, "
                             f"wrote {value}")
         _store(updated[key_id], layout, value)
-    return [updated[k["id"]] for k in keys]
+    return [updated[k["id"]] for k, _ in items]
 
 
 def write_key(request, key: dict, changes: dict) -> dict:

@@ -6,7 +6,7 @@ if not defined VERSION set VERSION=1.0.0
 if not defined PY set PY=.venv\Scripts\python.exe
 "%PY%" -m pip install -q -r requirements.txt pyinstaller || exit /b 1
 
-set COMMON=--noconfirm --windowed --name OpenHEConfig --icon "%~dp0assets\icon.ico" --add-data "%~dp0assets;assets" --hidden-import hid --exclude-module tkinter run_config.py
+set COMMON=--noconfirm --windowed --name OpenHEConfig --icon "%~dp0assets\icon.ico" --add-data "%~dp0assets;assets" --add-data "%~dp0vendor;vendor" --hidden-import hid --exclude-module tkinter run_config.py
 
 rem portable: one self-contained exe, keeps its data next to itself
 "%PY%" -m PyInstaller --onefile --distpath build\portable --workpath build\work-portable --specpath build %COMMON% || exit /b 1

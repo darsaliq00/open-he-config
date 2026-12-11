@@ -81,8 +81,9 @@ END, SOCD (snap tap), rappy snappy and macros.
 ### Backup & Presets
 
 Save one config or all four to a file and load them back, after a factory reset or to share a
-setup. One-click presets: **battle royale**, **competitive FPS**, **racing** and **typing**. Each
-one saves a backup first.
+setup. One-click presets: **battle royale**, **competitive FPS**, **racing** and **typing**, and
+one-click typing layouts: **Dvorak**, **Colemak**, **Colemak-DH** and **Workman**, stored in the
+keyboard. Each one saves a backup first.
 
 </td>
 <td valign="top">
@@ -132,15 +133,28 @@ one on any key.
 </td>
 <td valign="top">
 
-### Light on your PC
+### Gamepad mode
 
-The app closes to the tray and can start with Windows. In the tray it measured **0% CPU and
-about 47 MB of RAM**, and it builds no window until you open it.
+Bound keys act as an analog Xbox controller: press W halfway and the stick moves halfway. Built-in
+profiles for racing and Xbox Remote Play, your own bindings, dead zones and button points, and a live
+preview of what the game sees. Needs the free ViGEmBus driver, which the app installs on request.
 
 </td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/macros.png" alt="Macro Management"></td>
+<td><img src="docs/screenshots/gamepad.png" alt="Gamepad mode"></td>
+</tr>
+<tr>
+<td valign="top">
+
+### Light on your PC
+
+The app closes to the tray and can start with Windows. In the tray it measured **0% CPU and
+about 47 MB of RAM**, and it builds no window until you open it. Gamepad mode keeps running from
+the tray too.
+
+</td>
 <td></td>
 </tr>
 </table>
@@ -189,7 +203,8 @@ source.
 - `effects.json`: lighting effect choices
 - `app_settings.json`: tray, start-with-Windows, Auto Switch and Key Stats options
 - `key_stats.json`: key press totals for Key Stats
-- `backups\`: automatic backups saved before presets
+- `backups\`: automatic backups saved before presets and layouts
+- `gamepad\`: your Gamepad profiles
 - `rk_classic\`: settings for each non-HE board (these boards cannot report their settings)
 
 Everything else (actuation, rapid trigger, remaps, lighting, advanced keys) is stored in the

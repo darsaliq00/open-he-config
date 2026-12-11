@@ -1,8 +1,8 @@
 """Entry point of Open HE Config, the RK keyboard settings app.
 
 One copy runs at a time; starting it again shows the running window. Closing the window can keep
-the app in the tray, where it only remaps the volume knob (see app/knob.py) and reads nothing from
-the keyboard. `--tray` starts it hidden (used by "Start with Windows").
+the app in the tray, where it remaps the volume knob (see app/knob.py) and, when Gamepad mode is on,
+keeps driving the virtual controller; otherwise it reads nothing from the keyboard. `--tray` starts it hidden (used by "Start with Windows").
 """
 
 import sys
@@ -73,15 +73,34 @@ def main():
         counter.start()
     remapper.configure(settings["knob_turn"], settings["knob_press"])
 
+    # gamepad mode: one keyboard link shared with the window, so their requests never cross
+    import threading
+
+    from app import gamepad as G
+    from app import vigem
+    from app.blocker import KeyBlocker
+
+    from .link import Link
+    link = Link()
+    profiles = G.Profiles(data_dir() / "gamepad")
+    pad_engine = G.Engine(link, vigem.Pad())
+    pad_engine.blocker = KeyBlocker(lambda: threading.Thread(target=pad_engine.set_enabled, args=(False,),
+                                                             daemon=True).start())
+    pad_engine.set_profile(profiles.get(settings["gamepad_profile"]))
+
     holder = {"window": None, "closer": None}
 
     def window():
         """The settings window is built on first use, so a copy started in the tray stays small."""
         if holder["window"] is None:
             from .window import ConfigWindow   # imported late: it reads the keyboard's layout
-            w = _pick_window(icon)
+            w = _pick_window(icon, link)
             if isinstance(w, ConfigWindow):
                 w.attach_knob_page(KnobPage(remapper, settings))
+                from .gamepadpage import GamepadPage
+                from .window import GAMEPAD_PAGE
+                w.gamepad = pad_engine
+                w.attach_page(GAMEPAD_PAGE, GamepadPage(pad_engine, profiles, settings, w))
                 from .window import AUTO_PAGE
                 w.attach_page(AUTO_PAGE, AutoSwitchPage(switcher, settings))
                 from .window import STATS_PAGE
@@ -116,6 +135,7 @@ def main():
             if not w.close():   # the window may still ask about unsaved changes
                 closer.quitting = False
                 return
+        pad_engine.set_enabled(False)
         remapper.stop()
         counter.stop()
         tray.hide()
@@ -124,9 +144,23 @@ def main():
     tray = QSystemTrayIcon(icon)
     tray.setToolTip("Open HE Config")
     menu = QMenu()
-    for text, fn in (("Open", show_window), ("Knob…", knob_dialog), (None, None), ("Quit", quit_app)):
+    pad_action = QAction("Gamepad controller", menu, checkable=True)
+
+    def pad_toggle(on):
+        if on and not pad_engine.set_enabled(True):
+            tray.showMessage("Open HE Config", pad_engine.error or "The controller could not start.")
+        elif not on:
+            pad_engine.set_enabled(False)
+        pad_action.setChecked(pad_engine.enabled)
+
+    pad_action.triggered.connect(pad_toggle)
+    menu.aboutToShow.connect(lambda: pad_action.setChecked(pad_engine.enabled))
+    for text, fn in (("Open", show_window), ("Knob…", knob_dialog), ("pad", None), (None, None), ("Quit", quit_app)):
         if text is None:
             menu.addSeparator()
+            continue
+        if text == "pad":
+            menu.addAction(pad_action)
             continue
         act = QAction(text, menu)
         act.triggered.connect(fn)
@@ -140,12 +174,13 @@ def main():
     if "--tray" not in sys.argv:
         show_window()
     code = app.exec()
+    pad_engine.set_enabled(False)
     remapper.stop()
     counter.stop()
     sys.exit(code)
 
 
-def _pick_window(icon):
+def _pick_window(icon, link):
     """HE boards get the full window; a non-HE RK board (VID 0x258A) gets the classic one."""
     if "--classic" in sys.argv:
         from rk_classic.window import ClassicWindow
@@ -157,4 +192,4 @@ def _pick_window(icon):
             from rk_classic.window import ClassicWindow
             return ClassicWindow(icon)
     from .window import ConfigWindow
-    return ConfigWindow(icon)
+    return ConfigWindow(icon, link)

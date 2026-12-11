@@ -35,10 +35,13 @@ BACKUP_PAGE = -3
 AUTO_PAGE = -4
 HEALTH_PAGE = -5
 STATS_PAGE = -6
+GAMEPAD_PAGE = -7
 
 # sidebar sections, in the order RK's web driver shows them, mapped to panel indexes
 SECTIONS = [("Light Setting", 2), ("Performance Setting", 0), ("Custom Key", 1), ("Advanced Key", 3),
-            ("Macro Management", MACRO_PAGE), ("Backup & Presets", BACKUP_PAGE), ("Key Health", HEALTH_PAGE), ("Key Stats", STATS_PAGE), ("Auto Switch", AUTO_PAGE), ("Knob", KNOB_PAGE), ("System", 4)]
+            ("Macro Management", MACRO_PAGE), ("Backup & Presets", BACKUP_PAGE), ("Key Health", HEALTH_PAGE),
+            ("Key Stats", STATS_PAGE), ("Gamepad", GAMEPAD_PAGE), ("Auto Switch", AUTO_PAGE), ("Knob", KNOB_PAGE),
+            ("System", 4)]
 
 
 class KeyEater(QObject):
@@ -73,9 +76,10 @@ class Bridge(QObject):
 
 
 class ConfigWindow(QMainWindow):
-    def __init__(self, icon):
+    def __init__(self, icon, link=None):
         super().__init__()
-        self.link = Link()
+        self.link = link or Link()
+        self.gamepad = None      # the app's gamepad engine; while it runs, its readings are shown
         self.settings = None
         self.current: int | None = None       # key whose values the panels show
         self.selection: set[int] = set()     # all selected keys (Ctrl+click adds)
@@ -96,7 +100,13 @@ class ConfigWindow(QMainWindow):
         outer = QHBoxLayout(root)
         outer.setContentsMargins(18, 18, 18, 18)
         outer.setSpacing(18)
-        outer.addWidget(self._sidebar())
+        side = QScrollArea()             # scrolls only when the window is too short for every section
+        side.setWidgetResizable(True)
+        side.setFrameShape(QFrame.NoFrame)
+        side.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        side.setWidget(self._sidebar())
+        side.setFixedWidth(298)
+        outer.addWidget(side)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -183,7 +193,7 @@ class ConfigWindow(QMainWindow):
         v.addWidget(c)
 
         c, cv = card()
-        cv.setSpacing(6)
+        cv.setSpacing(4)
         self.nav_group = QButtonGroup(self)
         for i, (name, _) in enumerate(SECTIONS):
             b = QPushButton(name.replace("&", "&&"))   # "&" would mark a shortcut letter
@@ -338,6 +348,15 @@ class ConfigWindow(QMainWindow):
                 last = [[0] * 63, [0] * 63]
                 time.sleep(0.2)
                 continue
+            pad = self.gamepad
+            if pad is not None and pad.running:
+                pad.watch = True                 # it reads both pages for us, every third cycle
+                self.travel = list(pad.travel)
+                last = [[0] * 63, [0] * 63]
+                time.sleep(LIVE_INTERVAL)
+                continue
+            if pad is not None:
+                pad.watch = False
             if not self.link.connected and not self.link.open():
                 self.travel = [0] * 126
                 time.sleep(1.0)
@@ -485,7 +504,7 @@ class ConfigWindow(QMainWindow):
             self.pages.setCurrentIndex(self._page_of[index])
             self.nav_group.button(nav_index).setChecked(True)
             return
-        if index in (KNOB_PAGE, AUTO_PAGE, STATS_PAGE):   # attached by the app; nothing to show without it
+        if index in (KNOB_PAGE, AUTO_PAGE, STATS_PAGE, GAMEPAD_PAGE):   # attached by the app; nothing to show without it
             self.nav_group.button(nav_index).setChecked(True)
             return
         self.pages.setCurrentIndex(0)
@@ -509,7 +528,7 @@ class ConfigWindow(QMainWindow):
         self.lower.setEnabled(on)
         for b in (*self.nav_group.buttons(), *self.cfg_group.buttons()):
             b.setEnabled(on)
-        for page in (KNOB_PAGE, AUTO_PAGE, STATS_PAGE):     # these work without the keyboard
+        for page in (KNOB_PAGE, AUTO_PAGE, STATS_PAGE, GAMEPAD_PAGE):     # these work without the keyboard
             self.nav_group.button(next(i for i, (_, idx) in enumerate(SECTIONS) if idx == page)).setEnabled(True)
 
     def attach_knob_page(self, page):
@@ -537,6 +556,8 @@ class ConfigWindow(QMainWindow):
         self.cfg_current.setText(f"Current: {cfg + 1}")
         for i, b in enumerate(self.cfg_group.buttons()):
             b.setChecked(i == cfg)
+        if self.backup_page.isVisible():
+            self.backup_page.refresh_layout()
         panel = self.panel
         self.board_title.setText(panel.title)
         self.board_hint.setText(panel.hint)

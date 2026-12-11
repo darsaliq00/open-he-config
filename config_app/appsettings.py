@@ -1,5 +1,5 @@
 """App-wide options kept by the app (not the keyboard): knob remap, tray, start with Windows,
-auto-switching configs per program."""
+auto-switching configs per program, gamepad profile."""
 
 import json
 import sys
@@ -7,7 +7,8 @@ import sys
 from app.paths import data_dir
 
 DEFAULTS = {"knob_turn": "volume", "knob_press": "mute", "tray_on_close": True, "start_with_windows": False,
-            "auto_switch": False, "auto_rules": [], "auto_default": 0, "key_stats": False}
+            "auto_switch": False, "auto_rules": [], "auto_default": 0, "key_stats": False,
+            "gamepad_profile": "Racing"}
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "Open HE Config"
 

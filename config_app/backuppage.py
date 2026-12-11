@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QInputDialog, QPushButton, QVBoxLayout, QWidget
 
 from app import backup as B
+from app import layouts as L
 from app import presets as P
 from app.kbconfig import read_settings
 from app.paths import data_dir
@@ -49,6 +50,30 @@ class BackupPage(QWidget):
             a.setWordWrap(True)
             row.addWidget(a, 1)
             cv.addLayout(row)
+        v.addWidget(c)
+
+        c, cv = card()
+        c.setMaximumWidth(720)
+        cv.addWidget(label("Typing layout", "heading"))
+        t = label("Moves the letter and punctuation keys on the base layer (FN0) of the current config. It is "
+                  "stored in the keyboard, so it works on any PC. Keep Windows on the US (QWERTY) layout, or "
+                  "keys get moved twice. Fn layers 1-3 are not changed.", "muted")
+        t.setWordWrap(True)
+        cv.addWidget(t)
+        h = QHBoxLayout()
+        self.layout_buttons = {}
+        for lid, lay in L.LAYOUTS.items():
+            b = QPushButton(lay["name"])
+            b.setToolTip(lay["about"])
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, lid=lid: self.apply_layout(lid))
+            self.layout_buttons[lid] = b
+            h.addWidget(b)
+        h.addStretch()
+        cv.addLayout(h)
+        self.layout_note = label("", "note")
+        self.layout_note.setWordWrap(True)
+        cv.addWidget(self.layout_note)
         v.addWidget(c)
 
         c, cv = card()
@@ -183,6 +208,60 @@ class BackupPage(QWidget):
         def done(r):
             self._say(f"Preset failed: {r}" if isinstance(r, Exception) else
                       f"{preset['name']} applied to config {cfg}. Backup of the old setup: {r}")
+            self.win.read(force=True)
+
+        self.win.run(work, done)
+
+    # ---------- typing layouts ----------
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.refresh_layout()
+
+    def refresh_layout(self):
+        now = L.current(self.win.settings) if self.win.settings else None
+        for lid, b in self.layout_buttons.items():
+            b.setChecked(lid == now)
+        if not self.win.settings:
+            self.layout_note.setText("")
+        elif now:
+            self.layout_note.setText(f"The base layer is {L.LAYOUTS[now]['name']}.")
+        else:
+            self.layout_note.setText("The base layer has custom remaps, so it matches none of these layouts.")
+
+    def _backup_first(self, req, what: str, cfg: int) -> Path:
+        folder = data_dir() / "backups"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"before-{what}-config{cfg}-{datetime.now():%Y-%m-%d_%H%M%S}.ohe.json"
+        s = read_settings(req)
+        B.save(path, B.header(s, {str(cfg): B.capture(req, _macro_copies(), s)}))
+        return path
+
+    def apply_layout(self, lid: str):
+        self.refresh_layout()          # undo the button's own toggle until the write is done
+        if not self._ready():
+            return
+        lay = L.LAYOUTS[lid]
+        cfg = self.win.settings["system"]["config"] + 1
+        if L.current(self.win.settings) == lid:
+            self._say(f"Config {cfg} already uses {lay['name']}.")
+            return
+        if not self.win.ask(f"Switch config {cfg} to {lay['name']}?\n\n{lay['about']}\n\n"
+                            "Remaps you made on these keys on FN0 are replaced. An automatic backup of the "
+                            "config is saved first."):
+            return
+        self._say("Saving an automatic backup…")
+
+        def work(req):
+            path = self._backup_first(req, lid, cfg)
+            return L.apply(req, lid, self._progress), path
+
+        def done(r):
+            if isinstance(r, Exception):
+                self._say(f"Layout failed: {r}")
+            else:
+                self._say(f"{lay['name']} set on config {cfg} ({r[0]} keys changed, each checked). "
+                          f"Backup of the old setup: {r[1]}")
             self.win.read(force=True)
 
         self.win.run(work, done)
