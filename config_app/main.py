@@ -9,13 +9,14 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QActionGroup, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon, QVBoxLayout
 
 from app.knob import KnobRemapper
 
 from . import appsettings
+from .appearance import MODES, Appearance
 from .autoswitchpage import AutoSwitcher, AutoSwitchPage
 from .knobpage import KnobPage
 from .statspage import StatsPage
@@ -64,6 +65,7 @@ def main():
     icon = QIcon(str(ROOT / "assets" / "icon.png"))
     app.setWindowIcon(icon)
     settings = appsettings.load()
+    appearance = Appearance(settings)
     remapper = KnobRemapper()
     switcher = AutoSwitcher(settings)
     from app.keystats import KeyCounter
@@ -96,6 +98,7 @@ def main():
             from .window import ConfigWindow   # imported late: it reads the keyboard's layout
             w = _pick_window(icon, link)
             if isinstance(w, ConfigWindow):
+                w.attach_appearance(appearance)
                 w.attach_knob_page(KnobPage(remapper, settings))
                 from .gamepadpage import GamepadPage
                 from .window import GAMEPAD_PAGE
@@ -165,6 +168,15 @@ def main():
         act = QAction(text, menu)
         act.triggered.connect(fn)
         menu.addAction(act)
+    theme_menu = QMenu("Theme", menu)
+    theme_group = QActionGroup(theme_menu)
+    for mode, text in MODES.items():
+        act = theme_group.addAction(QAction(text, theme_menu, checkable=True))
+        act.setData(mode)
+        act.triggered.connect(lambda _=False, mode=mode: appearance.set(mode))
+        theme_menu.addAction(act)
+    menu.insertMenu(menu.actions()[-2], theme_menu)        # above the separator and Quit
+    menu.aboutToShow.connect(lambda: [a.setChecked(a.data() == appearance.mode) for a in theme_group.actions()])
     tray.setContextMenu(menu)
     tray.activated.connect(lambda reason: show_window() if reason in (
         QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)

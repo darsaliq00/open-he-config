@@ -5,14 +5,14 @@ import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QApplication, QLineEdit, QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
-    QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QMainWindow,
+    QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from app import protocol as p
 from app.kbconfig import ReadError, read_settings, write_keys
 from app.layout import RK_KEYS as KEYS, RK_ROWS
-from kbui.widgets import card, label, rule
+from kbui.widgets import card, label, row, rule
 
 from kbui import theme
 from .advanced import AdvancedPanel
@@ -203,6 +203,7 @@ class ConfigWindow(QMainWindow):
             cv.addWidget(b)
         self.nav_group.idClicked.connect(self._section)
         v.addWidget(c)
+        self.side_layout = v
         v.addStretch()
         v.addWidget(label("Settings live in the keyboard and work everywhere, with or without this app. "
                           "Don't edit with the RK web app at the same time: it overwrites keys from its own "
@@ -533,6 +534,20 @@ class ConfigWindow(QMainWindow):
 
     def attach_knob_page(self, page):
         self.attach_page(KNOB_PAGE, page)
+
+    def attach_appearance(self, appearance):
+        """Theme picker under the sections; it works without a keyboard."""
+        from .appearance import MODES
+        box = QComboBox()
+        for mode, text in MODES.items():
+            box.addItem(text, mode)
+        show = lambda: box.setCurrentIndex(box.findData(appearance.mode))
+        show()
+        box.activated.connect(lambda _: appearance.set(box.currentData()))
+        appearance.changed.connect(show)
+        c, cv = card()
+        cv.addLayout(row("Theme", box))
+        self.side_layout.insertWidget(self.side_layout.count() - 2, c)
 
     def attach_page(self, section: int, page):
         """Pages owned by the app (they keep working from the tray): Knob, Auto Switch."""

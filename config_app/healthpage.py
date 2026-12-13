@@ -45,7 +45,7 @@ class PressGraph(QWidget):
         qp.setRenderHint(QPainter.Antialiasing)
         r = QRectF(48, 12, self.width() - 60, self.height() - 40)
         qp.setPen(QPen(QColor(theme.LINE), 1))
-        qp.setBrush(QColor("#fafbfc"))
+        qp.setBrush(QColor(theme.WELL))
         qp.drawRoundedRect(r, 6, 6)
         f = QFont()
         f.setFamilies(["Segoe UI"])

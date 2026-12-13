@@ -28,10 +28,10 @@ class Switch(QAbstractButton):
         qp.setRenderHint(QPainter.Antialiasing)
         on = self.isChecked()
         qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor(theme.ACCENT if on else "#9aa3b1"))
+        qp.setBrush(QColor(theme.ACCENT if on else theme.FAINT))
         qp.drawRoundedRect(QRectF(0, 3, 38, 14), 7, 7)
         qp.setBrush(QColor("white"))
-        qp.setPen(QPen(QColor("#d5dae2"), 1))
+        qp.setPen(QPen(QColor(theme.HOVER_LINE), 1))
         x = 19 if on else 0
         qp.drawEllipse(QRectF(x + 0.5, 0.5, 19, 19))
 
@@ -63,7 +63,7 @@ class TravelGauge(QWidget):
         # bar
         bar = QRectF(8, self._y(0) - 8, 30, self._y(FULL_MM) - self._y(0) + 16)
         qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor("#eef1f6"))
+        qp.setBrush(QColor(theme.TRACK))
         qp.drawRoundedRect(bar, 15, 15)
         if self.mm > 0.01:
             fill = QRectF(bar.left(), bar.top(), bar.width(), max(bar.width(), self._y(self.mm) - bar.top()))
@@ -71,7 +71,7 @@ class TravelGauge(QWidget):
             qp.drawRoundedRect(fill.intersected(bar), 15, 15)
         # ruler
         x0 = 54
-        qp.setPen(QPen(QColor("#2b3340"), 1.6))
+        qp.setPen(QPen(QColor(theme.LABEL), 1.6))
         for i in range(int(FULL_MM * 10) + 1):
             y = self._y(i / 10)
             major = i % 10 == 0

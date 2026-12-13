@@ -1,4 +1,4 @@
-"""Keyboard map drawn as light keycaps with tag badges, for the light theme."""
+"""Keyboard map drawn as keycaps with tag badges, in the theme's colours."""
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
@@ -6,18 +6,15 @@ from PySide6.QtWidgets import QWidget
 
 from . import theme
 
-CAP = QColor("#f4f5f7")
-CAP_EDGE = QColor("#cdd2da")
-CAP_TOP = QColor("#ffffff")
-LABEL = QColor("#2b3340")
-BADGE = QColor(theme.ACCENT)
-SELECT = QColor(theme.ACCENT)
 PRESSED = QColor("#ffcf6e")
-BED = QColor("#e9f3fb")
 LIVE = QColor("#e8590c")           # live travel readout
-VALUE_TOP = QColor("#1f9d55")       # actuation (green, like RK's web driver)
-VALUE_PRESS = QColor("#2563eb")     # rapid trigger press (blue)
-VALUE_RELEASE = QColor("#ea580c")   # rapid trigger release (orange)
+DARK_LABEL = QColor("#2b3340")     # on a light key face, in both themes
+
+
+def _on_top(colour: QColor, alpha: int, base: QColor) -> QColor:
+    """The colour the eye sees when `colour` is drawn with `alpha` over `base`."""
+    t = alpha / 255
+    return QColor(*(round(c * t + b * (1 - t)) for c, b in zip(colour.getRgb()[:3], base.getRgb()[:3])))
 
 
 def _font(size, bold=False):
@@ -97,8 +94,10 @@ class KeycapView(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        C = {n: QColor(getattr(theme, n)) for n in (
+            "CAP", "CAP_EDGE", "CAP_TOP", "LABEL", "BED", "ACCENT", "VALUE_TOP", "VALUE_PRESS", "VALUE_RELEASE")}
         p.setPen(Qt.NoPen)
-        p.setBrush(BED)
+        p.setBrush(C["BED"])
         p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 10, 10)
         p.translate(self.PAD, self.PAD)
         label_font, badge_font, value_font = _font(8.5), _font(6.5, True), _font(6, True)
@@ -108,16 +107,16 @@ class KeycapView(QWidget):
             sink = 2 * min(1.0, d * 3)
             # keycap: darker base, lighter top face that sinks while pressed
             p.setPen(Qt.NoPen)
-            p.setBrush(CAP_EDGE)
+            p.setBrush(C["CAP_EDGE"])
             p.drawRoundedRect(r, 5, 5)
             top = QRectF(r.left() + 2, r.top() + 1 + sink, r.width() - 4, r.height() - 6)
-            face = CAP_TOP
+            face = C["CAP_TOP"]
             if led is not None and led.value() > 8:
                 face = QColor(led)
                 face.setAlpha(min(255, 90 + led.value()))
             elif d > 0.05:
                 face = PRESSED
-            p.setBrush(CAP)
+            p.setBrush(C["CAP"])
             p.drawRoundedRect(top.adjusted(0, 0, 0, 2), 4, 4)
             p.setBrush(face)
             p.drawRoundedRect(top, 4, 4)
@@ -126,12 +125,15 @@ class KeycapView(QWidget):
                 p.setBrush(sw)
                 p.drawRoundedRect(QRectF(top.left() + 5, top.bottom() - 5, top.width() - 10, 3), 1, 1)
             if slot == self.current or slot in self.selection:
-                p.setPen(QPen(SELECT, 2))
+                p.setPen(QPen(C["ACCENT"], 2))
                 p.setBrush(Qt.NoBrush)
                 p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
             p.setFont(label_font)
-            light_face = led is not None and led.lightness() < 110 and led.value() > 8
-            p.setPen(QColor("white") if light_face else LABEL)
+            if led is not None and led.value() > 8:
+                seen = _on_top(face, face.alpha(), C["CAP"]) if theme.dark else led
+                p.setPen(QColor("white") if seen.lightness() < 110 else DARK_LABEL)
+            else:
+                p.setPen(DARK_LABEL if d > 0.05 else C["LABEL"])
             text_rect = QRectF(top.left(), top.top() + 4, top.width(), top.height() - 4)
             p.drawText(text_rect, Qt.AlignCenter, label)
             live = self.live_mm.get(slot)
@@ -155,14 +157,14 @@ class KeycapView(QWidget):
                 p.setFont(value_font)
                 top_t, bl, br = (tuple(vals) + ("", "", ""))[:3]
                 if top_t:
-                    p.setPen(VALUE_TOP)
+                    p.setPen(C["VALUE_TOP"])
                     p.drawText(QRectF(top.left() + 3, top.top(), top.width() - 6, 10), Qt.AlignLeft | Qt.AlignTop, top_t)
                 if bl:
-                    p.setPen(VALUE_PRESS)
+                    p.setPen(C["VALUE_PRESS"])
                     p.drawText(QRectF(top.left() + 3, top.bottom() - 10, top.width() / 2, 10),
                                Qt.AlignLeft | Qt.AlignBottom, bl)
                 if br:
-                    p.setPen(VALUE_RELEASE)
+                    p.setPen(C["VALUE_RELEASE"])
                     p.drawText(QRectF(top.center().x(), top.bottom() - 10, top.width() / 2 - 3, 10),
                                Qt.AlignRight | Qt.AlignBottom, br)
             tag = self.targets.get(slot)
@@ -171,7 +173,7 @@ class KeycapView(QWidget):
                 w = min(top.width() - 4, p.fontMetrics().horizontalAdvance(tag) + 8)
                 b = QRectF(top.center().x() - w / 2, top.top() + 1, w, 11)
                 p.setPen(Qt.NoPen)
-                p.setBrush(BADGE)
+                p.setBrush(C["ACCENT"])
                 p.drawRoundedRect(b, 3, 3)
                 p.setPen(QColor("white"))
                 p.drawText(b, Qt.AlignCenter, tag)

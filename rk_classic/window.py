@@ -132,10 +132,10 @@ class PhotoKeyboard(QWidget):
         for k in self.board.keys:
             rc = self._rect(k)
             if not self.photo:
-                qp.setPen(QPen(QColor("#cdd2da"), 1))
-                qp.setBrush(QColor("#f4f5f7"))
+                qp.setPen(QPen(QColor(theme.CAP_EDGE), 1))
+                qp.setBrush(QColor(theme.CAP))
                 qp.drawRoundedRect(rc, 4, 4)
-                qp.setPen(QColor("#2b3340"))
+                qp.setPen(QColor(theme.LABEL))
                 qp.drawText(rc, Qt.AlignCenter, k.name)
             c = self.colours.get(k.index)
             if c is not None:

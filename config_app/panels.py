@@ -390,6 +390,9 @@ class LightingPanel(Panel):
             self.mode.addItem(text, value)
         self.mode.activated.connect(lambda _: self.edit("mode", self.mode.currentData()))
         L.addWidget(self.mode)
+        self.static_btn = QPushButton("Choose the static colour…")      # shown for the static effect only
+        self.static_btn.clicked.connect(lambda: self.pick_palette(self.light()["static_color"]))
+        L.addWidget(self.static_btn)
         lvl = lambda v: f"{int(v)}"
         self.sliders = {
             "brightness": SliderRow("Brightness", 0, 5, 1, lvl),
@@ -602,6 +605,10 @@ class LightingPanel(Panel):
             b.setText(mark)
             b.setStyleSheet(f"background: {light['colors'][i]}; color: #151514; border: 1px solid #2e2d2a;")
         self.static_box.setCurrentIndex(max(0, light["static_color"]))
+        self.static_btn.setVisible(light["mode"] == 0 and 0 <= light["static_color"] < len(light["colors"]))
+        self.static_btn.setEnabled(not busy)
+        if self.static_btn.isVisibleTo(self):
+            self.static_btn.setStyleSheet(f"border-left: 14px solid {light['colors'][light['static_color']]};")
         self.preview_box.setVisible(light["mode"] not in (0, 21))
         self.style_box.setCurrentIndex(max(0, self.style_box.findData(self.style_for(light["mode"]) or "")))
         for w in (self.on, self.mode, self.reverse, self.static_box, *self.sliders.values(), *self.swatch_btns):

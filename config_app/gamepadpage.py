@@ -72,8 +72,8 @@ class PadView(QWidget):
         qp.drawText(rect, Qt.AlignCenter, text)
 
     def _part(self, qp, on: bool):
-        qp.setPen(QPen(QColor(theme.ACCENT if on else "#c9d0da"), 1.4))
-        qp.setBrush(QColor(theme.ACCENT) if on else QColor("#fafbfc"))
+        qp.setPen(QPen(QColor(theme.ACCENT if on else theme.PAD_LINE), 1.4))
+        qp.setBrush(QColor(theme.ACCENT) if on else QColor(theme.WELL))
 
     def _caption(self, qp, rect: QRectF, text: str, on: bool):
         qp.setPen(QColor("#ffffff" if on else theme.MUTED))
@@ -127,19 +127,19 @@ class PadView(QWidget):
             grip = QPainterPath()
             grip.addEllipse(QPointF(*P(gdx, 55)), 68 * k, 100 * k)
             body = body.united(grip)
-        qp.setPen(QPen(QColor("#c9d0da"), 1.5))
-        qp.setBrush(QColor("#eef1f5"))
+        qp.setPen(QPen(QColor(theme.PAD_LINE), 1.5))
+        qp.setBrush(QColor(theme.PAD_BODY))
         qp.drawPath(body)
 
         def stick(name, x, y, ax, ay, click):
             r = 34 * k
             on = click in self.pressed
-            qp.setPen(QPen(QColor(theme.ACCENT if on else "#c9d0da"), 2 if on else 1.4))
-            qp.setBrush(QColor("#fafbfc"))
+            qp.setPen(QPen(QColor(theme.ACCENT if on else theme.PAD_LINE), 2 if on else 1.4))
+            qp.setBrush(QColor(theme.WELL))
             qp.drawEllipse(QPointF(x, y), r, r)
             qp.setPen(Qt.NoPen)
             moved = abs(a[ax]) > 0.05 or abs(a[ay]) > 0.05
-            qp.setBrush(QColor(theme.ACCENT) if moved or on else QColor("#9aa3b1"))
+            qp.setBrush(QColor(theme.ACCENT) if moved or on else QColor(theme.FAINT))
             qp.drawEllipse(QPointF(x + a[ax] * (r - 15), y - a[ay] * (r - 15)), 15, 15)
             self._chip(qp, f"{ay}+", x, y - r - 14)
             self._chip(qp, f"{ay}-", x, y + r + 14)
@@ -160,7 +160,7 @@ class PadView(QWidget):
             self._part(qp, on)
             qp.drawRoundedRect(QRectF(dx + ox * arm - half, dy + oy * arm - half, 2 * half, 2 * half), 4, 4)
         qp.setPen(Qt.NoPen)
-        qp.setBrush(QColor("#fafbfc"))
+        qp.setBrush(QColor(theme.WELL))
         qp.drawRect(QRectF(dx - half + 1, dy - half + 1, 2 * half - 2, 2 * half - 2))
         reach = arm + half
         self._chip(qp, "UP", dx, dy - reach - 14)

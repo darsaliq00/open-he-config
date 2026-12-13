@@ -155,7 +155,16 @@ about 47 MB of RAM**, and it builds no window until you open it. Gamepad mode ke
 the tray too.
 
 </td>
-<td></td>
+<td valign="top">
+
+### Dark mode
+
+Light, dark, or the same as Windows. Pick it under the sections or in the tray menu; it switches
+right away.
+
+<img src="docs/screenshots/dark.png" alt="Dark mode">
+
+</td>
 </tr>
 </table>
 
