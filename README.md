@@ -241,6 +241,23 @@ by rnayabed, who reverse engineered it. The code here is written separately.
 
 </details>
 
+## Support
+
+Open HE Config is free and open source, and every feature stays free. If it is useful to you, you can
+support development:
+
+<a href="https://payments.cashfree.com/forms/supportdoorman">
+  <img src="https://img.shields.io/badge/Donate_from_India-UPI_%7C_Cards_%7C_Netbanking-6933D3?style=for-the-badge" alt="Donate from India: UPI, cards, netbanking (Cashfree)" height="41">
+</a>
+&nbsp;
+<a href="https://buymeacoffee.com/darsaliq00">
+  <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="41" width="174">
+</a>
+
+India: UPI, cards and netbanking through Cashfree (the form is shared with
+[Doorman](https://github.com/darsaliq00/doorman), another project by the same developer). Other
+countries: Buy Me a Coffee.
+
 ## License
 
 GPL-3.0 or later, see [`LICENSE`](LICENSE). You may use, change and share it; versions you share

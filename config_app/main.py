@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon, QVB
 
 from app.knob import KnobRemapper
 
-from . import appsettings
+from . import appsettings, support
 from .appearance import MODES, Appearance
 from .autoswitchpage import AutoSwitcher, AutoSwitchPage
 from .knobpage import KnobPage
@@ -176,6 +176,7 @@ def main():
         act.triggered.connect(lambda _=False, mode=mode: appearance.set(mode))
         theme_menu.addAction(act)
     menu.insertMenu(menu.actions()[-2], theme_menu)        # above the separator and Quit
+    menu.insertMenu(menu.actions()[-2], support.menu(menu))
     menu.aboutToShow.connect(lambda: [a.setChecked(a.data() == appearance.mode) for a in theme_group.actions()])
     tray.setContextMenu(menu)
     tray.activated.connect(lambda reason: show_window() if reason in (

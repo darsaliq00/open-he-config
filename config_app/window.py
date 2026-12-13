@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 from app import protocol as p
 from app.kbconfig import ReadError, read_settings, write_keys
 from app.layout import RK_KEYS as KEYS, RK_ROWS
-from kbui.widgets import card, label, row, rule
+from kbui.widgets import card, label, rule
 
 from kbui import theme
 from .advanced import AdvancedPanel
@@ -536,17 +536,27 @@ class ConfigWindow(QMainWindow):
         self.attach_page(KNOB_PAGE, page)
 
     def attach_appearance(self, appearance):
-        """Theme picker under the sections; it works without a keyboard."""
+        """Theme picker and support button under the sections; they work without a keyboard."""
         from .appearance import MODES
         box = QComboBox()
         for mode, text in MODES.items():
-            box.addItem(text, mode)
+            box.addItem("Theme: Windows" if mode == "system" else f"Theme: {text}", mode)
+        box.setToolTip("Light, dark, or the same as Windows")
         show = lambda: box.setCurrentIndex(box.findData(appearance.mode))
         show()
         box.activated.connect(lambda _: appearance.set(box.currentData()))
         appearance.changed.connect(show)
         c, cv = card()
-        cv.addLayout(row("Theme", box))
+        h = QHBoxLayout()
+        h.addWidget(box, 1)
+        from . import support
+        self.btn_support = QPushButton("♥ Support")
+        self.btn_support.setToolTip("Free and open source. Donations are voluntary; every feature stays free.")
+        menu = support.menu(self)
+        self.btn_support.clicked.connect(
+            lambda: menu.popup(self.btn_support.mapToGlobal(self.btn_support.rect().bottomLeft())))
+        h.addWidget(self.btn_support)
+        cv.addLayout(h)
         self.side_layout.insertWidget(self.side_layout.count() - 2, c)
 
     def attach_page(self, section: int, page):
