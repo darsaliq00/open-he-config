@@ -17,6 +17,11 @@ def _on_top(colour: QColor, alpha: int, base: QColor) -> QColor:
     return QColor(*(round(c * t + b * (1 - t)) for c, b in zip(colour.getRgb()[:3], base.getRgb()[:3])))
 
 
+def _grey(c: QColor) -> float:
+    """How bright a colour looks, 0-255: pure blue is dark, pure green is light."""
+    return 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()
+
+
 def _font(size, bold=False):
     f = QFont()
     f.setFamilies(["Segoe UI"])
@@ -26,7 +31,8 @@ def _font(size, bold=False):
 
 
 class KeycapView(QWidget):
-    """rows: list of rows of (slot, label, width in units, scan code) or None for a gap."""
+    """rows: list of rows of (slot, label, width in units, scan code) None for a small gap,
+    or a number for a gap of that many units."""
 
     selected = Signal(int)
     UNIT, GAP, ROW_GAP, SPACER, PAD = 46, 4, 6, 16, 12
@@ -49,6 +55,9 @@ class KeycapView(QWidget):
             for k in row:
                 if k is None:
                     x += self.SPACER
+                    continue
+                if isinstance(k, (int, float)):
+                    x += k * (self.UNIT + self.GAP)
                     continue
                 slot, text, w = k[0], k[1], k[2]
                 width = w * self.UNIT + (w - 1) * self.GAP
@@ -131,7 +140,7 @@ class KeycapView(QWidget):
             p.setFont(label_font)
             if led is not None and led.value() > 8:
                 seen = _on_top(face, face.alpha(), C["CAP"]) if theme.dark else led
-                p.setPen(QColor("white") if seen.lightness() < 110 else DARK_LABEL)
+                p.setPen(QColor("white") if _grey(seen) < 110 else DARK_LABEL)
             else:
                 p.setPen(DARK_LABEL if d > 0.05 else C["LABEL"])
             text_rect = QRectF(top.left(), top.top() + 4, top.width(), top.height() - 4)

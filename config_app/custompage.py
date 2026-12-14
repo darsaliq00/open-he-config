@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QButtonGroup, QGridLayout, QHBoxLayout, QPushButt
                                QVBoxLayout, QWidget)
 
 from app import protocol as p
-from app.kbconfig import write_keys, write_order
+from app.kbconfig import write_each, write_keys, write_order
 from kbui.widgets import label
 
 from .panels import SHORT_TAGS, Panel
@@ -113,6 +113,10 @@ class CustomKeyPage(Panel):
             bar.addWidget(b)
         self.layer_group.button(0).setChecked(True)
         self.layer_group.idClicked.connect(self._set_layer)
+        bar.addSpacing(18)
+        self.reset_btn = QPushButton("Reset checked keys")
+        self.reset_btn.clicked.connect(self._reset)
+        bar.addWidget(self.reset_btn)
         bar.addStretch()
         self.lay.addLayout(bar)
 
@@ -251,6 +255,39 @@ class CustomKeyPage(Panel):
             return
         self._assign(p.combo_code(mods, key))
 
+    def _default(self, key: dict) -> int:
+        """What an untouched key holds on this layer: itself on FN0, nothing on FN1-FN3."""
+        if self.layer != "fn0":
+            return p.KEY_NONE
+        return p.FN_KEY if key["id"] == p.KEY_NONE else key["id"]     # the key map reports Fn as 1
+
+    def _to_reset(self) -> list[dict]:
+        return [k for k in self.win.selected_keys() if k.get(self.layer) != self._default(k)]
+
+    def _reset(self):
+        keys = self._to_reset()
+        if not keys:
+            return
+        layer = self.layer
+        if layer != "fn0" and not self.win.ask(
+                f"Clear {len(keys)} key(s) on {layer.upper()}?\n\nThey will do nothing on this layer. Shortcuts the "
+                "keyboard came with (such as media keys on FN1) are cleared too: the keyboard does not report them, "
+                "so the app cannot bring them back. Only a factory reset does."):
+            return
+        self.status.setText(f"Resetting {len(keys)} key(s) on {layer.upper()}…")
+
+        def done(result):
+            if isinstance(result, Exception):
+                self.status.setText(f"Reset failed: {result}")
+            else:
+                for k in result:
+                    self.win.settings["keys"][self.win.slot_of(k["id"])] = k
+                self.status.setText(f"{len(result)} key(s) reset on {layer.upper()}. Verified.")
+            self.win.refresh()
+
+        items = [(k, {layer: self._default(k)}) for k in keys]
+        self.win.run(lambda req: write_each(req, items), done)
+
     def _assign(self, code: int):
         if not self.win.selection:
             self.status.setText("Check one or more keys on the keyboard first.")
@@ -293,5 +330,10 @@ class CustomKeyPage(Panel):
             return
         self.os_group.button(0 if s["system"]["os"] == "win" else 1).setChecked(True)
         busy = self.win.busy
+        fn0 = self.layer == "fn0"
+        self.reset_btn.setText("Reset checked keys" if fn0 else f"Clear checked keys on {self.layer.upper()}")
+        self.reset_btn.setToolTip("Each checked key sends what is printed on it again." if fn0 else
+                                  "The checked keys do nothing on this layer.")
+        self.reset_btn.setEnabled(not busy and bool(self._to_reset()))
         for b in self.stack.findChildren(QPushButton):
             b.setEnabled(not busy)

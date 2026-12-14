@@ -395,8 +395,8 @@ class LightingPanel(Panel):
         L.addWidget(self.static_btn)
         lvl = lambda v: f"{int(v)}"
         self.sliders = {
-            "brightness": SliderRow("Brightness", 0, 5, 1, lvl),
-            "speed": SliderRow("Speed", 0, 5, 1, lvl),
+            "brightness": SliderRow("Brightness", 0, p.MAX_LIGHT_LEVEL, 1, lvl),
+            "speed": SliderRow("Speed", 0, p.MAX_LIGHT_LEVEL, 1, lvl),
             "sleep": SliderRow("Sleep after (raw value)", 0, 30, 1, lvl),
         }
         for name, s in self.sliders.items():

@@ -347,6 +347,14 @@ HID_NAMES = {
 
 # ---- lighting ----
 
+MAX_LIGHT_LEVEL = 4     # highest brightness and speed, as in RK's web driver; the C87 HE refuses brightness 5
+
+
+def limit_lighting(light: dict) -> dict:
+    """The same settings with brightness and speed inside the range the keyboard accepts."""
+    return {k: min(v, MAX_LIGHT_LEVEL) if k in ("brightness", "speed") else v for k, v in light.items()}
+
+
 def req_set_lighting(light: dict, cmd: int = CMD_PRGB) -> bytes:
     """light: on, reverse, fast_response, brightness, mode, speed, sleep, static_color, colors (7 x '#rrggbb')."""
     colors = []

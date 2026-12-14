@@ -46,7 +46,8 @@ how deep each key is pressed.
 ### Custom Key
 
 Remap any key on four Fn layers, for Windows and Mac. Letters, media, mouse, lighting controls,
-config switching and key combinations, in the same tabs as RK's driver.
+config switching and key combinations, in the same tabs as RK's driver. One button puts the checked
+keys back to default, or clears them on a Fn layer.
 
 </td>
 </tr>
@@ -173,6 +174,7 @@ right away.
 | Keyboards | Status |
 |---|---|
 | **RK M75 HE** | Fully supported and tested |
+| **RK C87 HE** | Fully supported, tested by two owners |
 | Other RK Hall effect boards in RK's web driver list (USB `1CA2:1601`-`161B`) | Detected and drawn from the layout the keyboard reports. Settings stay read-only until you allow writes for that model |
 | RK non-HE boards (USB VID `258A`, about 250 models) | Lighting, per-key colours and remapping, using board data from RK's own Windows software (not bundled, download it from rkgaming.com). Not tested on hardware yet |
 

@@ -124,8 +124,8 @@ def plan(snapshot: dict, settings: dict, request=None) -> dict:
            "missing": [], "no_macro_steps": []}
     g = snapshot["global"]
     out["global"] = any(abs(g[x] - settings["global"][x]) > 0.0005 for x in g)
-    out["lighting"] = any(snapshot["lighting"].get(x) != settings["lighting"].get(x)
-                          for x in snapshot["lighting"] if x != "flags")
+    light = p.limit_lighting(snapshot["lighting"])      # older versions could save a brightness of 5
+    out["lighting"] = any(light[x] != settings["lighting"].get(x) for x in light if x != "flags")
     for kid, want in snapshot["keys"].items():
         k = now.get(kid)
         if k is None:

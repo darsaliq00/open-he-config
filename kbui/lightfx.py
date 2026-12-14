@@ -66,7 +66,7 @@ class LightSim:
     def frame(self, t: float, style: str | None, light: dict, custom: dict[int, QColor]) -> dict[int, QColor]:
         if not light.get("on", True):
             return {}
-        level = 0.25 + 0.75 * min(5, light.get("brightness", 3)) / 5 if light.get("brightness", 3) else 0.08
+        level = 0.25 + 0.75 * min(4, light.get("brightness", 3)) / 4 if light.get("brightness", 3) else 0.08
         speed = 0.35 + 0.45 * light.get("speed", 2)
         sign = -1 if light.get("reverse") else 1
         palette = [QColor(c) for c in light.get("colors", ["#ffffff"] * 7)]

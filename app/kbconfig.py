@@ -166,6 +166,7 @@ def write_global(request, actuation: float, press_dead: float, release_dead: flo
 
 
 def write_lighting(request, light: dict) -> dict:
+    light = p.limit_lighting(light)
     _ask(request, p.req_set_lighting(light))
     got = p.parse_lighting(_ask(request, p.req_lighting()))
     for k in ("on", "brightness", "mode", "speed", "sleep", "static_color", "colors", "reverse"):

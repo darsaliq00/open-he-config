@@ -38,7 +38,8 @@ def rk_rows_from_keyboard(path: bytes) -> list[list[tuple]] | None:
 
     Slot = row * 21 + column, the same matrix numbering the M75 uses, so the
     diagnostic ADC pages line up. Labels, scan codes and widths come from the
-    key codes; physical gaps between key groups are not reported, so none are drawn.
+    key codes. Physical gaps between key groups are not reported: boards with the standard
+    tenkeyless (TKL) key set get the standard gaps, on others none are drawn.
     """
     try:
         import hid
@@ -67,12 +68,54 @@ def rk_rows_from_keyboard(path: bytes) -> list[list[tuple]] | None:
             dev.close()
     except Exception:
         return None
-    out = []
-    for row in range(6):
-        cells = sorted((col, code) for r, col, code in keys if r == row)
-        if cells:
-            out.append([(row * 21 + col, *_cell(code)) for col, code in cells])
+    return rows_from_key_map(keys)
+
+
+def rows_from_key_map(keys: list[tuple[int, int, int]]) -> list[list] | None:
+    """Rows to draw from (row, column, key code) entries."""
+    by_row = [sorted((col, code) for r, col, code in keys if r == row) for row in range(6)]
+    tkl = _tkl_rows(by_row)
+    if tkl:
+        return tkl
+    out = [[(row * 21 + col, *_cell(code)) for col, code in cells] for row, cells in enumerate(by_row) if cells]
     return out or None
+
+
+# key code -> column in the block right of Enter on a TKL board
+_NAV = {0x46: 0, 0x47: 1, 0x48: 2, 0x49: 0, 0x4A: 1, 0x4B: 2, 0x4C: 0, 0x4D: 1, 0x4E: 2,
+        0x52: 1, 0x50: 0, 0x51: 1, 0x4F: 2}
+_MAIN_WIDTH, _NAV_GAP = 15, 0.25        # in key units
+
+
+def _tkl_rows(by_row: list[list[tuple[int, int]]]) -> list[list] | None:
+    """Rows with the standard TKL gaps (a number is a gap in key units), or None if the board is not a TKL."""
+    nav_rows = [{code for _, code in cells if code in _NAV} for cells in by_row]
+    if (nav_rows[1:] != [{0x49, 0x4A, 0x4B}, {0x4C, 0x4D, 0x4E}, set(), {0x52}, {0x4F, 0x50, 0x51}]
+            or any(0x53 <= code <= 0x63 for cells in by_row for _, code in cells)):
+        return None
+    out = []
+    for row, cells in enumerate(by_row):
+        main = [(row * 21 + col, *_cell(code)) for col, code in cells if code not in _NAV]
+        nav = {_NAV[code]: (row * 21 + col, *_cell(code)) for col, code in cells if code in _NAV}
+        if row == 0 and len(main) == 13:                        # Esc, F1-F4, F5-F8, F9-F12
+            main = [main[0], 1, *main[1:5], 0.5, *main[5:9], 0.5, *main[9:]]
+        if row == 4:                                            # the right Shift reaches the block's edge
+            main = [(s, t, 2.75 if t == "Shift" and (s, t, w, scan) == main[-1] else w, scan)
+                    for s, t, w, scan in main]
+        if row == 5 and len(main) == 8:
+            main = [(s, t, w if t == "Space" else 1.25, scan) for s, t, w, scan in main]
+        width = sum(k[2] if isinstance(k, tuple) else k for k in main)
+        if width > _MAIN_WIDTH:
+            return None
+        line, x = list(main), width
+        for col in sorted(nav):
+            target = _MAIN_WIDTH + _NAV_GAP + col
+            if target > x:
+                line.append(target - x)
+            line.append(nav[col])
+            x = target + 1
+        out.append(line)
+    return out
 
 
 def _cell(code: int) -> tuple:
@@ -94,7 +137,8 @@ def _detect() -> list | None:
 
 
 def keys_of(rows) -> dict[int, dict]:
-    return {k[0]: {"slot": k[0], "label": k[1], "w": k[2], "scan": k[3]} for row in rows for k in row if k}
+    return {k[0]: {"slot": k[0], "label": k[1], "w": k[2], "scan": k[3]} for row in rows for k in row
+            if isinstance(k, tuple)}
 
 
 M75_KEYS = keys_of(M75_ROWS)

@@ -18,7 +18,7 @@ from kbui import theme
 from .advanced import AdvancedPanel
 from kbui.keycaps import KeycapView
 from kbui.lightfx import LightSim
-from .link import TESTED_PID, Link
+from .link import TESTED_PIDS, Link
 from .macros import MacroPage
 from .custompage import CustomKeyPage
 from .panels import LightingPanel, SystemPanel
@@ -411,13 +411,13 @@ class ConfigWindow(QMainWindow):
         self._check_tested(result)
 
     def _check_tested(self, result):
-        """Boards other than the M75 HE on protocol 1.0.7 were never tested: ask once before any write."""
-        tested = self.link.pid == TESTED_PID and result["protocol"] == "1.0.7"
+        """Boards nobody has tested, or another protocol than 1.0.7: ask once before any write."""
+        tested = self.link.pid in TESTED_PIDS and result["protocol"] == "1.0.7"
         if tested or getattr(self, "_asked_writes", False):
             return
         self._asked_writes = True
         allow = self.ask(f"{result['name']} (USB id {self.link.pid:04X}, protocol {result['protocol']}) has not "
-                         "been tested with this app; it was built on an RK M75 HE with protocol 1.0.7.\n\n"
+                         "been tested with this app; the RK M75 HE and C87 HE with protocol 1.0.7 have.\n\n"
                          "Reading is safe. Writing settings might be sent in a format this keyboard does not "
                          "expect. A factory reset from the keyboard fixes a bad setting.\n\n"
                          "Allow writing settings to this keyboard?")

@@ -11,10 +11,11 @@ import time
 import hid
 
 from app import protocol as p
-from app.device import PID, find
+from app.device import find
 from app.kbconfig import ReadError
 
-TESTED_PID = PID   # the RK M75 HE; every write path was checked on it
+# USB product ids whose owners checked every kind of write: RK M75 HE, RK C87 HE
+TESTED_PIDS = {0x160A, 0x1607}
 
 # CMD_INFO orders that act on their own (save, calibrate, reset, switch OS mode); other orders
 # only change something when they carry a value (e.g. polling rate, config slot, top dead switch)
