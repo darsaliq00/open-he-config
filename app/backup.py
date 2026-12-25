@@ -177,7 +177,13 @@ def summary(pl: dict) -> str:
     return text
 
 
-def _write_advanced(request, key: dict, kind: int, d: dict, macro_ids_in_use: set[int]):
+def socd_marks(d: dict, snapshot: dict, settings: dict) -> list[dict]:
+    """Current entries of the pair's keys that the snapshot has as SOCD keys."""
+    return [k for k in settings["keys"].values() if k["id"] in (d["key1"], d["key2"])
+            and snapshot["keys"].get(str(k["id"]), {}).get("mode_raw", 0) & 15 == p.ADV_SOCD]
+
+
+def _write_advanced(request, key: dict, kind: int, d: dict, macro_ids_in_use: set[int], marks: list[dict]):
     k = key["id"]
     if kind == p.ADV_DKS:
         _ask(request, p.req_set_dks(k, d["codes"], d["trps"], d["first_mm"], d["second_mm"]))
@@ -192,7 +198,8 @@ def _write_advanced(request, key: dict, kind: int, d: dict, macro_ids_in_use: se
     elif kind == p.ADV_RS:
         _ask(request, p.req_set_rs(k, d["key2"]))
     elif kind == p.ADV_SOCD:
-        write_socd(request, d["key1"], d["key2"], SOCD_MODE_IDS.get(d["mode"], 0), d.get("delay", 0))
+        write_socd(request, d["key1"], d["key2"], SOCD_MODE_IDS.get(d["mode"], 0), d.get("delay", 0),
+                   mark=marks)
     elif kind == p.ADV_MACRO:
         steps = d["steps"]
         events = [tuple(e) for e in steps["events"]]
@@ -222,7 +229,8 @@ def restore(request, snapshot: dict, settings: dict, progress=lambda text: None)
         in_use = {read_advanced(request, k)["id"] for k in settings["keys"].values()
                   if k["mode_raw"] & 15 == p.ADV_MACRO and str(k["id"]) not in snapshot["keys"]}
         for key, kind, data in pl["advanced"]:
-            _write_advanced(request, key, kind, data, in_use)
+            marks = socd_marks(data, snapshot, settings) if kind == p.ADV_SOCD else []
+            _write_advanced(request, key, kind, data, in_use, marks)
     if pl["modes"]:
         progress("Trigger modes…")
         modes = [(kid, p.LAYOUT_MODE, raw) for kid, raw in pl["modes"]]
