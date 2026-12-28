@@ -16,6 +16,7 @@ from app.kbconfig import ReadError
 
 # USB product ids whose owners checked every kind of write: RK M75 HE, RK C87 HE
 TESTED_PIDS = {0x160A, 0x1607}
+TESTED_PROTOCOL = "1.0.7"
 
 # CMD_INFO orders that act on their own (save, calibrate, reset, switch OS mode); other orders
 # only change something when they carry a value (e.g. polling rate, config slot, top dead switch)
@@ -24,6 +25,16 @@ ACTION_ORDERS = {2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 48, 49, 50
 
 class WriteBlocked(ReadError):
     pass
+
+
+def board_key(pid: int, protocol: str) -> str:
+    """How a board model is written down in the "write_allowed" setting."""
+    return f"{pid:04X} {protocol}"
+
+
+def writes_ok(pid: int, protocol: str, approved: list[str]) -> bool:
+    """Tested boards may be written to; any other model only after the user allowed it."""
+    return pid in TESTED_PIDS and protocol == TESTED_PROTOCOL or board_key(pid, protocol) in approved
 
 
 def is_write(report: bytes) -> bool:
@@ -40,7 +51,7 @@ class Link:
     def __init__(self):
         self.dev = None
         self.pid = None
-        self.allow_writes = True   # switched off for boards nobody has tested yet
+        self.allow_writes = False  # set once the board is known: see writes_ok
         self.lock = threading.Lock()
 
     @property
@@ -54,7 +65,9 @@ class Link:
             hit = find()
             if not hit:
                 return False
-            path, self.pid = hit
+            path, pid = hit
+            if pid != self.pid:
+                self.pid, self.allow_writes = pid, False   # permission belongs to one model
             try:
                 dev = hid.device()
                 dev.open_path(path)
@@ -99,7 +112,7 @@ class Link:
     def request(self, report: bytes, timeout: float = 0.2) -> bytes | None:
         """Send one config report and return the reply payload (byte 4 on), or None."""
         if not self.allow_writes and is_write(report):
-            raise WriteBlocked("writes are off for this keyboard model until you allow them")
+            raise WriteBlocked("writes are off for this keyboard until it has been read and you allow them")
         with self.lock:
             if not self.dev:
                 return None

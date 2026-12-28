@@ -13,6 +13,7 @@ import os
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 STABLE_TICKS = 2          # the same program in front for this many checks (about 1 s each)
+RETRY_TICKS = 10          # checks to wait before trying a failed switch again
 
 if os.name == "nt":
     user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -90,8 +91,19 @@ class Chooser:
         if exe != self._last:
             self._last, self._count = exe, 0
         self._count += 1
+        if self._count < STABLE_TICKS:
+            return None
         want = self.target(exe, own)
-        if want is None or self._count < STABLE_TICKS or want == self.wanted:
+        if want is None:
+            if exe and not own:
+                self.wanted = None       # left to the user from here, so the next game switches again
+            return None
+        if want == self.wanted:
             return None
         self.wanted = want
         return want
+
+    def failed(self) -> None:
+        """The switch did not happen (keyboard unplugged, say): ask for it again after a pause."""
+        self.wanted = None
+        self._count = STABLE_TICKS - RETRY_TICKS

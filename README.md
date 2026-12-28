@@ -212,7 +212,8 @@ source.
 - `macros.json`: copies of macros put on keys (the keyboard cannot report macro steps back)
 - `macro_library.json`: the Macro Management list
 - `effects.json`: lighting effect choices
-- `app_settings.json`: tray, start-with-Windows, Auto Switch and Key Stats options
+- `app_settings.json`: tray, start-with-Windows, Auto Switch and Key Stats options, and the untested
+  boards you allowed writes for
 - `key_stats.json`: key press totals for Key Stats
 - `backups\`: automatic backups saved before presets and layouts
 - `gamepad\`: your Gamepad profiles

@@ -6,11 +6,35 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLay
                                QTableWidget, QVBoxLayout, QWidget)
 
 from app import autoswitch as A
+from app import backup as B
+from app import protocol as p
+from app.kbconfig import ReadError
 from kbui.widgets import card, label, row
 
 from . import appsettings
+from .link import Link, writes_ok
 
 OWN_EXES = {"openheconfig.exe", "python.exe", "pythonw.exe"}   # this app itself: never a reason to switch
+
+
+def switch_keyboard(config: int, approved: list[str]) -> bool:
+    """Put the plugged-in keyboard on config 1-4. False if it already was; raises ReadError if it cannot.
+
+    `approved` is the "write_allowed" setting: other untested boards are only read."""
+    link = Link()
+    try:
+        if not link.open():
+            raise ReadError("keyboard not found")
+        if B.read_settings_config(link) == config - 1:
+            return False
+        reply = link.request(p.req_order(p.ORDER_PROTOCOL_VERSION))
+        if reply is None:
+            raise ReadError("keyboard did not answer")
+        link.allow_writes = writes_ok(link.pid, p.parse_order(p.ORDER_PROTOCOL_VERSION, reply), approved)
+        B.switch_config(link, config - 1)
+        return True
+    finally:
+        link.close()
 
 
 class AutoSwitcher(QObject):
@@ -54,18 +78,13 @@ class AutoSwitcher(QObject):
         self.busy = True
 
         def work():
-            from app import backup as B
-            from .link import Link
-            link = Link()
             try:
-                if link.open() and B.read_settings_config(link) != config - 1:
-                    B.switch_config(link, config - 1)
+                if switch_keyboard(config, self.settings["write_allowed"]):
                     self.switched.emit(config)
-            except Exception as e:      # keyboard unplugged, busy: try again on the next change
+            except Exception as e:      # keyboard unplugged, busy or read-only: try again later
                 self.status.emit(f"Could not switch to config {config}: {e}")
-                self.chooser.wanted = None
+                self.chooser.failed()
             finally:
-                link.close()
                 self.busy = False
 
         threading.Thread(target=work, name="auto-switch", daemon=True).start()

@@ -41,6 +41,19 @@ class Chooser(unittest.TestCase):
         c = A.Chooser([{"exe": "x.exe", "config": 4}], 0)
         self.assertIsNone(c.target("chrome.exe"))
 
+    def test_game_started_again_is_switched_again(self):
+        # "leave it as it is": the config may have been changed by hand in between
+        self.c = A.Chooser([{"exe": "x.exe", "config": 4}], 0)
+        self.assertEqual(self.feed("x.exe"), 4)
+        self.assertIsNone(self.feed("chrome.exe"))
+        self.assertEqual(self.feed("x.exe"), 4)
+
+    def test_failed_switch_is_tried_again_after_a_pause(self):
+        self.assertEqual(self.feed("TslGame.exe"), 2)
+        self.c.failed()
+        self.assertIsNone(self.feed("TslGame.exe", A.RETRY_TICKS - 1))
+        self.assertEqual(self.feed("TslGame.exe", 1), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

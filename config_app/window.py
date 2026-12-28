@@ -18,7 +18,8 @@ from kbui import theme
 from .advanced import AdvancedPanel
 from kbui.keycaps import KeycapView
 from kbui.lightfx import LightSim
-from .link import TESTED_PIDS, Link
+from . import appsettings
+from .link import Link, board_key, writes_ok
 from .macros import MacroPage
 from .custompage import CustomKeyPage
 from .panels import LightingPanel, SystemPanel
@@ -79,6 +80,8 @@ class ConfigWindow(QMainWindow):
     def __init__(self, icon, link=None):
         super().__init__()
         self.link = link or Link()
+        self.app_settings = appsettings.load()   # the app puts its shared copy here
+        self.refused: set[str] = set()           # boards the user said no to; asked again next start
         self.gamepad = None      # the app's gamepad engine; while it runs, its readings are shown
         self.settings = None
         self.current: int | None = None       # key whose values the panels show
@@ -411,16 +414,21 @@ class ConfigWindow(QMainWindow):
         self._check_tested(result)
 
     def _check_tested(self, result):
-        """Boards nobody has tested, or another protocol than 1.0.7: ask once before any write."""
-        tested = self.link.pid in TESTED_PIDS and result["protocol"] == "1.0.7"
-        if tested or getattr(self, "_asked_writes", False):
-            return
-        self._asked_writes = True
-        allow = self.ask(f"{result['name']} (USB id {self.link.pid:04X}, protocol {result['protocol']}) has not "
-                         "been tested with this app; the RK M75 HE and C87 HE with protocol 1.0.7 have.\n\n"
-                         "Reading is safe. Writing settings might be sent in a format this keyboard does not "
-                         "expect. A factory reset from the keyboard fixes a bad setting.\n\n"
-                         "Allow writing settings to this keyboard?")
+        """Boards nobody has tested, or another protocol than 1.0.7: ask once per model before any write."""
+        board = board_key(self.link.pid, result["protocol"])
+        allow = writes_ok(self.link.pid, result["protocol"], self.app_settings["write_allowed"])
+        if not allow and board not in self.refused:
+            allow = self.ask(
+                f"{result['name']} (USB id {self.link.pid:04X}, protocol {result['protocol']}) has not "
+                "been tested with this app; the RK M75 HE and C87 HE with protocol 1.0.7 have.\n\n"
+                "Reading is safe. Writing settings might be sent in a format this keyboard does not "
+                "expect. A factory reset from the keyboard fixes a bad setting.\n\n"
+                "Allow writing settings to this keyboard?")
+            if allow:
+                self.app_settings["write_allowed"] = [*self.app_settings["write_allowed"], board]
+                appsettings.save(self.app_settings)
+            else:
+                self.refused.add(board)
         self.link.allow_writes = allow
         if not allow:
             self.dev_info.setText(self.dev_info.text() + "\nRead-only: writes are off for this model.")

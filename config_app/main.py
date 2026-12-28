@@ -98,6 +98,7 @@ def main():
             from .window import ConfigWindow   # imported late: it reads the keyboard's layout
             w = _pick_window(icon, link)
             if isinstance(w, ConfigWindow):
+                w.app_settings = settings
                 w.attach_appearance(appearance)
                 w.attach_knob_page(KnobPage(remapper, settings))
                 from .gamepadpage import GamepadPage
