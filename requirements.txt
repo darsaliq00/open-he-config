@@ -1,2 +1,2 @@
-hidapi
-PySide6-Essentials
+hidapi==0.16.0
+PySide6-Essentials==6.12.1

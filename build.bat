@@ -4,7 +4,7 @@ rem VERSION defaults to 1.0.0; the release workflow sets it. PY picks the Python
 cd /d "%~dp0"
 if not defined VERSION set VERSION=1.0.0
 if not defined PY set PY=.venv\Scripts\python.exe
-"%PY%" -m pip install -q -r requirements.txt pyinstaller || exit /b 1
+"%PY%" -m pip install -q -r requirements.txt pyinstaller==6.22.3 || exit /b 1
 
 set COMMON=--noconfirm --windowed --name OpenHEConfig --icon "%~dp0assets\icon.ico" --add-data "%~dp0assets;assets" --add-data "%~dp0vendor;vendor" --hidden-import hid --exclude-module tkinter run_config.py
 
