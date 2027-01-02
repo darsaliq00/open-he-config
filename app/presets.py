@@ -85,9 +85,7 @@ def apply(request, preset_id: str, progress=lambda text: None) -> None:
     for a, b in preset["socd"]:
         if a in by_id and b in by_id:
             progress("SOCD pairs…")
-            write_socd(request, a, b, 0)
-            request(p.req_set_key_fields([(k["id"], p.LAYOUT_MODE, p.mode_value(k["mode"]["touch"], p.ADV_SOCD))
-                                          for k in (by_id[a], by_id[b])]))
+            write_socd(request, a, b, 0, mark=[by_id[a], by_id[b]])
 
     if preset["sprint"] and W in by_id:
         progress("W sprint…")

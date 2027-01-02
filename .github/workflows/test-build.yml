@@ -1,0 +1,40 @@
+# Runs the tests and builds the portable exe for fix branches, so a fix can be tried before it is
+# merged. The exe is only kept as a file on the workflow run; nothing is released.
+name: Test build
+
+on:
+  push:
+    branches: ["fix/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tests
+        run: |
+          python -m pip install -q -r requirements.txt
+          python -m unittest discover -s tests -v
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build
+        shell: cmd
+        env:
+          PY: python
+        run: call build.bat
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenHEConfig-Portable-test
+          path: release/OpenHEConfig-Portable.exe
+          if-no-files-found: error

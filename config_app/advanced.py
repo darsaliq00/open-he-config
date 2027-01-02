@@ -524,11 +524,8 @@ class AdvancedPanel(Panel):
                 return {"keys": write_keys(req, [k], {"clear_advanced": True})}
             if kind == p.ADV_SOCD:
                 delay = (k.get("socd") or {}).get("delay", 0)
-                write_socd(req, k["id"], data["key2"], data["mode"], delay)
                 other = settings["keys"][self.win.slot_of(data["key2"])]
-                # the web driver marks both keys of the pair as SOCD keys
-                req(p.req_set_key_fields([(key["id"], p.LAYOUT_MODE, p.mode_value(key["mode"]["touch"], p.ADV_SOCD))
-                                          for key in (k, other)]))
+                write_socd(req, k["id"], data["key2"], data["mode"], delay, mark=[k, other])
                 return {"reread": True}
             if kind == p.ADV_MACRO:
                 used = set()

@@ -205,12 +205,52 @@ def write_order(request, order: int, value: int, query: int | None = None, expec
             raise ReadError(f"setting reads back as {got}, wanted {expect}")
 
 
-def write_socd(request, key1: int, key2: int, mode: int, delay: int = 0) -> dict:
-    _ask(request, p.req_set_socd(key1, key2, mode, delay=delay))
-    got = p.parse_socd(_ask(request, p.req_socd(key1)))
-    if (got["key1"], got["key2"]) != (key1, key2) or got["mode"] != p.SOCD_MODES[mode]:
-        raise ReadError(f"SOCD reads back as {got}")
-    return got
+SOCD_READ_TRIES = 10
+
+
+def write_socd(request, key1: int, key2: int, mode: int, delay: int = 0, *, mark: list[dict]) -> dict:
+    """Store an SOCD pair, mark the keys in `mark` as SOCD keys, then read the pair back.
+
+    `mark` holds entries of read_settings()["keys"], normally both keys of the pair (the web driver
+    marks both). The RK C96 read back as all zeros when the pair was checked before the keys were
+    marked, so the check comes last and is retried; if it still fails, the pair is sent once more now
+    that the keys are marked. When nothing helps, the keys get their old modes back.
+    """
+    pair = p.req_set_socd(key1, key2, mode, delay=delay)
+    _ask(request, pair)
+    try:
+        request(p.req_set_key_fields([(k["id"], p.LAYOUT_MODE, p.mode_value(k["mode"]["touch"], p.ADV_SOCD))
+                                      for k in mark]))
+        got = None
+        for attempt in range(2):
+            if attempt:
+                _ask(request, pair)
+            for _ in range(SOCD_READ_TRIES):
+                reply = request(p.req_socd(key1))
+                if reply is not None:
+                    got = p.parse_socd(reply)
+                    if (got["key1"], got["key2"], got["mode"]) == (key1, key2, p.SOCD_MODES[mode]):
+                        _check_socd_marks(request, mark)
+                        return got
+                time.sleep(0.05)
+        if got is None:
+            raise ReadError("keyboard did not answer")
+        raise ReadError(f"SOCD reads back as {got} (protocol {_protocol(request)})")
+    except ReadError:
+        request(p.req_set_key_fields([(k["id"], p.LAYOUT_MODE, k["mode_raw"]) for k in mark]))
+        raise
+
+
+def _check_socd_marks(request, mark: list[dict]) -> None:
+    for k in mark:
+        raw = _fields(request, k["id"], (p.LAYOUT_MODE,)).get(p.LAYOUT_MODE)
+        if raw is None or raw & 15 != p.ADV_SOCD:
+            raise ReadError(f"mode of key 0x{k['id']:02X} reads back as {raw}, wanted SOCD")
+
+
+def _protocol(request) -> str:
+    reply = request(p.req_order(p.ORDER_PROTOCOL_VERSION))
+    return p.parse_order(p.ORDER_PROTOCOL_VERSION, reply) if reply is not None else "unknown"
 
 
 ADV_NAMES = {p.ADV_DKS: "DKS", p.ADV_MPT: "MPT", p.ADV_MT: "MT", p.ADV_TGL: "TGL", p.ADV_END: "END",
