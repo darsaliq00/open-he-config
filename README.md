@@ -82,7 +82,8 @@ END, SOCD (snap tap), rappy snappy and macros.
 ### Backup & Presets
 
 Save one config or all four to a file and load them back, after a factory reset or to share a
-setup. One-click presets: **battle royale**, **competitive FPS**, **racing** and **typing**, and
+setup. One-click presets: **battle royale**, **competitive FPS with SOCD**, **Counter-Strike 2
+without SOCD**, **racing** and **typing**, and
 one-click typing layouts: **Dvorak**, **Colemak**, **Colemak-DH** and **Workman**, stored in the
 keyboard. Each one saves a backup first.
 
@@ -115,7 +116,8 @@ are kept, never what you type.
 ### Auto Switch
 
 Give each game its own onboard config: the keyboard switches when the game comes to the front,
-and back when it leaves. It keeps working from the tray.
+and back when it leaves. It keeps working from the tray, where you can also switch configs by name.
+A warning shows when Counter-Strike 2 is in front while SOCD is on, because Valve kicks for it.
 
 </td>
 </tr>
@@ -169,6 +171,13 @@ right away.
 </tr>
 </table>
 
+### Game Setup
+
+Sets up one config for **PUBG**, **CS2**, **Valorant** or normal use in one go: trigger settings, a colour
+scheme for the game's keys and the Auto Switch rule, after saving a backup. For PUBG the colours follow
+your own key binds, read from the game's settings file. SOCD is off unless you tick it, and never added
+for CS2.
+
 ## Supported keyboards
 
 | Keyboards | Status |
@@ -187,6 +196,9 @@ The volume knob remap is experimental and does not work yet.
    use the installer.
 2. Plug in the keyboard with the cable and **close RK's web driver**: both use the same interface.
 3. Click keys to select them, change settings, and they are written and checked right away.
+
+Once a day the app reads the newest version number from GitHub and tells you when there is an update.
+It sends nothing about you or your keyboard and installs nothing; turn it off on the Knob page.
 
 This app never flashes firmware. Settings are written the same way RK's web driver writes them.
 
@@ -212,10 +224,11 @@ source.
 - `macros.json`: copies of macros put on keys (the keyboard cannot report macro steps back)
 - `macro_library.json`: the Macro Management list
 - `effects.json`: lighting effect choices
-- `app_settings.json`: tray, start-with-Windows, Auto Switch and Key Stats options, and the untested
+- `app_settings.json`: tray, start-with-Windows, Auto Switch, update check and Key Stats options, config
+  names, and the untested
   boards you allowed writes for
 - `key_stats.json`: key press totals for Key Stats
-- `backups\`: automatic backups saved before presets and layouts
+- `backups\`: automatic backups saved before presets, layouts and game setups
 - `gamepad\`: your Gamepad profiles
 - `rk_classic\`: settings for each non-HE board (these boards cannot report their settings)
 

@@ -8,7 +8,9 @@ from app.paths import data_dir
 
 DEFAULTS = {"knob_turn": "volume", "knob_press": "mute", "tray_on_close": True, "start_with_windows": False,
             "auto_switch": False, "auto_rules": [], "auto_default": 0, "key_stats": False,
-            "gamepad_profile": "Racing", "theme": "system", "write_allowed": []}
+            "gamepad_profile": "Racing", "theme": "system", "write_allowed": [],
+            "config_names": [], "socd_guard": True, "update_check": True, "update_checked": 0.0,
+            "update_latest": "", "update_told": ""}
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "Open HE Config"
 
@@ -30,6 +32,25 @@ def save(settings: dict):
         _file().write_text(json.dumps(settings, indent=1))
     except OSError:
         pass
+
+
+NAME_LENGTH = 12
+
+
+def _names(settings: dict) -> list[str]:
+    return [*settings["config_names"], "", "", "", ""][:4]
+
+
+def config_name(settings: dict, config: int) -> str:
+    """How config 1-4 is shown: "2 · PUBG", or "Config 2" without a name."""
+    name = _names(settings)[config - 1]
+    return f"{config} · {name}" if name else f"Config {config}"
+
+
+def set_config_name(settings: dict, config: int, name: str) -> None:
+    names = _names(settings)
+    names[config - 1] = name.strip()[:NAME_LENGTH].strip()
+    settings["config_names"] = names
 
 
 def can_start_with_windows() -> bool:

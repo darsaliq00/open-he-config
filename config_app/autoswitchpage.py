@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLay
 from app import autoswitch as A
 from app import backup as B
 from app import protocol as p
-from app.kbconfig import ReadError
+from app.kbconfig import ReadError, socd_keys
 from kbui.widgets import card, label, row
 
 from . import appsettings
@@ -37,16 +37,32 @@ def switch_keyboard(config: int, approved: list[str]) -> bool:
         link.close()
 
 
+def find_socd() -> int:
+    """The active config (1-4) if it has SOCD keys, else 0. Only reads; raises ReadError if it cannot."""
+    link = Link()
+    try:
+        if not link.open():
+            raise ReadError("keyboard not found")
+        config = B.read_settings_config(link)
+        if config is None:
+            raise ReadError("keyboard did not answer")
+        return config + 1 if socd_keys(link.request) else 0
+    finally:
+        link.close()
+
+
 class AutoSwitcher(QObject):
     """Watches the program in front once a second and switches the keyboard's config by the rules."""
 
     switched = Signal(int)          # config 1-4 the keyboard was just switched to
     status = Signal(str)
+    socd_found = Signal(str, int, int)   # game in front, active config with SOCD, config to offer (0 = none)
 
     def __init__(self, settings: dict):
         super().__init__()
         self.settings = settings
         self.chooser = A.Chooser([], 0)
+        self.guard = A.Guard()
         self.timer = QTimer(self, interval=1000, timeout=self._check)
         self.busy = False
         self.last_exe = None
@@ -55,7 +71,8 @@ class AutoSwitcher(QObject):
     def reload(self):
         s = self.settings
         self.chooser = A.Chooser(s["auto_rules"], s["auto_default"])
-        if s["auto_switch"] and (s["auto_rules"] or s["auto_default"]):
+        self.switching = bool(s["auto_switch"] and (s["auto_rules"] or s["auto_default"]))
+        if self.switching or s["socd_guard"]:
             self.timer.start()
         else:
             self.timer.stop()
@@ -65,22 +82,52 @@ class AutoSwitcher(QObject):
             return
         exe = A.foreground_exe()
         own = (exe or "").lower() in OWN_EXES
+        look = self.guard.tick(exe, own) and self.settings["socd_guard"]
+        want = self._rules(exe, own) if self.switching else None
+        if want:
+            self.switch(want)
+            if look:
+                self.guard.again()
+        elif look:
+            self._look_for_socd(exe)
+
+    def _rules(self, exe, own):
         if exe != self.last_exe and not own:
             self.last_exe = exe
             want = self.chooser.target(exe)
             self.status.emit(f"In front: {exe or 'nothing'}" + (f", wants config {want}" if want else ""))
-        want = self.chooser.tick(exe, own)
-        if want:
-            self._switch(want)
+        return self.chooser.tick(exe, own)
 
-    def _switch(self, config: int):
+    def _look_for_socd(self, exe: str):
         import threading
+        self.busy = True
+
+        def work():
+            try:
+                config = find_socd()
+                if config:
+                    s = self.settings
+                    self.socd_found.emit(A.NO_SOCD[exe.lower()], config,
+                                         A.safe_config(s["auto_rules"], s["auto_default"], exe, config) or 0)
+            except Exception as e:      # keyboard unplugged or busy: looked at again next time the game comes up
+                self.status.emit(f"Could not check for SOCD: {e}")
+            finally:
+                self.busy = False
+
+        threading.Thread(target=work, name="socd-guard", daemon=True).start()
+
+    def switch(self, config: int):
+        """Put the keyboard on config 1-4 in the background; `switched` or `status` tells how it went."""
+        import threading
+        if self.busy:
+            return
         self.busy = True
 
         def work():
             try:
                 if switch_keyboard(config, self.settings["write_allowed"]):
                     self.switched.emit(config)
+                    self.guard.again()
             except Exception as e:      # keyboard unplugged, busy or read-only: try again later
                 self.status.emit(f"Could not switch to config {config}: {e}")
                 self.chooser.failed()
@@ -111,11 +158,16 @@ class AutoSwitchPage(QWidget):
         cv.addWidget(self.enable)
         self.default = QComboBox()
         self.default.addItem("Leave it as it is", 0)
-        for i in range(1, 5):
-            self.default.addItem(f"Config {i}", i)
-        self.default.setCurrentIndex(max(0, self.default.findData(settings["auto_default"])))
         self.default.activated.connect(self._changed)
         cv.addLayout(row("When no game below is in front", self.default))
+        self.socd_guard = QCheckBox("Warn me when Counter-Strike 2 is in front and the keyboard has SOCD on")
+        self.socd_guard.setChecked(settings["socd_guard"])
+        self.socd_guard.toggled.connect(self._guard)
+        cv.addWidget(self.socd_guard)
+        t = label("Valve kicks players for SOCD (snap tap). The warning shows in the Windows notification area, and "
+                  "clicking it switches to another config. A game in exclusive full screen can hide it.", "note")
+        t.setWordWrap(True)
+        cv.addWidget(t)
         v.addWidget(c)
 
         c, cv = card()
@@ -126,7 +178,7 @@ class AutoSwitchPage(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(44)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.table.setColumnWidth(1, 140)
+        self.table.setColumnWidth(1, 170)
         self.table.setColumnWidth(2, 90)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
@@ -142,8 +194,6 @@ class AutoSwitchPage(QWidget):
         refresh.clicked.connect(self._fill_running)
         h.addWidget(refresh)
         self.pick_cfg = QComboBox()
-        for i in range(1, 5):
-            self.pick_cfg.addItem(f"Config {i}", i)
         h.addWidget(self.pick_cfg)
         add = QPushButton("Add")
         add.setObjectName("save")
@@ -164,6 +214,27 @@ class AutoSwitchPage(QWidget):
         switcher.switched.connect(lambda c: self.status.setText(f"Switched the keyboard to config {c}."),
                                   Qt.QueuedConnection)
         self._fill_running()
+        self._load()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._load()
+
+    def _load(self):
+        """Show the saved settings; names and rules can change on other pages."""
+        s = self.settings
+        self.enable.blockSignals(True)
+        self.enable.setChecked(s["auto_switch"])
+        self.enable.blockSignals(False)
+        picked = self.pick_cfg.currentData() or 1
+        self.default.clear()
+        self.default.addItem("Leave it as it is", 0)
+        self.pick_cfg.clear()
+        for i in range(1, 5):
+            self.default.addItem(appsettings.config_name(s, i), i)
+            self.pick_cfg.addItem(appsettings.config_name(s, i), i)
+        self.default.setCurrentIndex(max(0, self.default.findData(s["auto_default"])))
+        self.pick_cfg.setCurrentIndex(picked - 1)
         self._render()
 
     # ---------- table ----------
@@ -176,7 +247,7 @@ class AutoSwitchPage(QWidget):
             self.table.setCellWidget(r, 0, label(rule["exe"], "value"))
             box = QComboBox()
             for i in range(1, 5):
-                box.addItem(f"Config {i}", i)
+                box.addItem(appsettings.config_name(self.settings, i), i)
             box.setCurrentIndex(rule["config"] - 1)
             box.activated.connect(lambda _=0, r=r, box=box: self._set_config(r, box.currentData()))
             self.table.setCellWidget(r, 1, box)
@@ -215,6 +286,12 @@ class AutoSwitchPage(QWidget):
         self._changed()
 
     # ---------- saving ----------
+
+    def _guard(self, on):
+        self.settings["socd_guard"] = on
+        appsettings.save(self.settings)
+        self.switcher.reload()
+        self.status.setText("Saved.")
 
     def _enabled(self, on):
         self.settings["auto_switch"] = on

@@ -325,6 +325,18 @@ def write_advanced(request, key: dict, kind: int, data: dict) -> dict:
     return updated
 
 
+def socd_keys(request) -> list[int]:
+    """Ids of the keys that are SOCD keys in the active config (a few quick reads)."""
+    wanted = [(key, p.LAYOUT_MODE) for key in read_key_ids(request).values()]
+    out = []
+    for i in range(0, len(wanted), p.KEY_FIELDS_PER_REPORT):
+        for key, layout, v in p.parse_key_fields(_ask(request, p.req_key_fields(
+                wanted[i:i + p.KEY_FIELDS_PER_REPORT]))):
+            if layout == p.LAYOUT_MODE and v & 15 == p.ADV_SOCD:
+                out.append(key)
+    return out
+
+
 def write_polling(request, index: int) -> None:
     """Changes the polling rate; the keyboard restarts and reconnects afterwards."""
     request(p.req_set_order(p.ORDER_POLLING, index))

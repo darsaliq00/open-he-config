@@ -71,19 +71,18 @@ def capture_all(link, macro_copies: dict | None = None, progress=lambda text: No
     start = first["system"]["config"]
     configs = {}
     try:
-        for i in range(4):
+        # the active config comes first: its advanced keys are read from the keyboard during capture,
+        # so that has to happen before the first switch
+        for i in (start, *(i for i in range(4) if i != start)):
+            progress(f"Reading config {i + 1}…")
             if i != start:
-                progress(f"Reading config {i + 1}…")
                 switch_config(link, i)
-                configs[str(i + 1)] = capture(link.request, macro_copies)
-            else:
-                progress(f"Reading config {i + 1}…")
-                configs[str(i + 1)] = capture(link.request, macro_copies, first)
+            configs[str(i + 1)] = capture(link.request, macro_copies, first if i == start else None)
     finally:
         if read_settings_config(link) != start:
             progress("Switching back…")
             switch_config(link, start)
-    return header(first, configs)
+    return header(first, dict(sorted(configs.items())))
 
 
 def read_settings_config(link) -> int | None:

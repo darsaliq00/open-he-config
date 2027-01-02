@@ -29,14 +29,25 @@ PRESETS = {
         "sprint": True,
     },
     "fps": {
-        "name": "Competitive FPS (Valorant, CS2)",
+        "name": "Competitive FPS with SOCD (Valorant)",
         "about": "Fast rapid trigger on WASD (0.4 mm, 0.1 mm) for counter-strafing, SOCD on A/D, action keys on "
-                 "their own 1.2 mm actuation.",
+                 "their own 1.2 mm actuation. Not for CS2: Valve kicks for SOCD.",
         "global_mm": 2.0,
         "groups": [(MOVE, {"touch": "rt", "actuation": 0.4, "rt_press": 0.1, "rt_release": 0.1}),
                    (ACTION, {"touch": "single", "actuation": 1.2})],
         "socd": [(A, D)],
         "sprint": False,
+    },
+    "cs2": {
+        "name": "Counter-Strike 2 (no SOCD)",
+        "about": "The same fast rapid trigger on WASD and 1.2 mm action keys, with SOCD and DKS removed from every "
+                 "key, because Valve kicks for SOCD.",
+        "global_mm": 2.0,
+        "groups": [(MOVE, {"touch": "rt", "actuation": 0.4, "rt_press": 0.1, "rt_release": 0.1}),
+                   (ACTION, {"touch": "single", "actuation": 1.2})],
+        "socd": [],
+        "sprint": False,
+        "clear_all": True,
     },
     "racing": {
         "name": "Racing (with Analog Drive)",
@@ -61,6 +72,12 @@ PRESETS = {
 
 def apply(request, preset_id: str, progress=lambda text: None) -> None:
     preset = PRESETS[preset_id]
+    run(request, preset, progress, clear_all=preset.get("clear_all", False))
+
+
+def run(request, preset: dict, progress=lambda text: None, clear_all: bool = False) -> None:
+    """Write a preset to the active config. `clear_all` removes SOCD and DKS from every key, not just
+    from the ones the preset takes over."""
     s = read_settings(request)
     by_id = {k["id"]: k for k in s["keys"].values()}
     g = s["global"]
@@ -69,7 +86,7 @@ def apply(request, preset_id: str, progress=lambda text: None) -> None:
         write_global(request, preset["global_mm"], g["press_dead_mm"], g["release_dead_mm"])
 
     # clear SOCD / DKS the preset takes over, so old pairs do not linger
-    stale = [by_id[k] for k in GAMING if k in by_id and by_id[k]["mode_raw"] & 15 in (p.ADV_SOCD, p.ADV_DKS)]
+    stale = [by_id[k] for k in (by_id if clear_all else GAMING) if k in by_id and by_id[k]["mode_raw"] & 15 in (p.ADV_SOCD, p.ADV_DKS)]
     if stale:
         progress("Clearing old SOCD and DKS…")
         for k in write_keys(request, stale, {"clear_advanced": True}):

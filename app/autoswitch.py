@@ -107,3 +107,33 @@ class Chooser:
         """The switch did not happen (keyboard unplugged, say): ask for it again after a pause."""
         self.wanted = None
         self._count = STABLE_TICKS - RETRY_TICKS
+
+
+NO_SOCD = {"cs2.exe": "Counter-Strike 2"}     # games that kick for SOCD
+GUARD_TICKS = STABLE_TICKS + 2                # look only after Auto Switch had its turn
+
+
+class Guard:
+    """Says when to look for SOCD on the keyboard: once each time a game that kicks for it comes up."""
+
+    def __init__(self):
+        self._last = None
+        self._count = 0
+
+    def tick(self, exe: str | None, own: bool = False) -> bool:
+        if own or exe is None:
+            return False
+        if exe != self._last:
+            self._last, self._count = exe, 0
+        self._count += 1
+        return exe.lower() in NO_SOCD and self._count == GUARD_TICKS
+
+    def again(self) -> None:
+        """Look once more, after a switch or when the keyboard could not be read."""
+        self._count = 0
+
+
+def safe_config(rules: list[dict], default: int, exe: str, current: int) -> int | None:
+    """Config 1-4 to offer instead of `current`: the game's own, else the one for normal use."""
+    own = next((int(r["config"]) for r in rules if r["exe"].lower() == exe.lower()), 0)
+    return next((c for c in (own, int(default)) if c and c != current), None)

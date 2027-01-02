@@ -5,8 +5,8 @@ import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QMainWindow,
-    QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLineEdit,
+    QMainWindow, QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from app import protocol as p
@@ -37,10 +37,11 @@ AUTO_PAGE = -4
 HEALTH_PAGE = -5
 STATS_PAGE = -6
 GAMEPAD_PAGE = -7
+GAME_PAGE = -8
 
 # sidebar sections, in the order RK's web driver shows them, mapped to panel indexes
 SECTIONS = [("Light Setting", 2), ("Performance Setting", 0), ("Custom Key", 1), ("Advanced Key", 3),
-            ("Macro Management", MACRO_PAGE), ("Backup & Presets", BACKUP_PAGE), ("Key Health", HEALTH_PAGE),
+            ("Macro Management", MACRO_PAGE), ("Game Setup", GAME_PAGE), ("Backup & Presets", BACKUP_PAGE), ("Key Health", HEALTH_PAGE),
             ("Key Stats", STATS_PAGE), ("Gamepad", GAMEPAD_PAGE), ("Auto Switch", AUTO_PAGE), ("Knob", KNOB_PAGE),
             ("System", 4)]
 
@@ -193,6 +194,10 @@ class ConfigWindow(QMainWindow):
         cv.addLayout(grid)
         cv.addWidget(label("Four complete setups stored in the keyboard. Switching takes a second.", "note"))
         cv.itemAt(cv.count() - 1).widget().setWordWrap(True)
+        self.btn_rename = QPushButton("Rename this config")
+        self.btn_rename.setObjectName("link")
+        self.btn_rename.clicked.connect(self._rename_config)
+        cv.addWidget(self.btn_rename, 0, Qt.AlignLeft)
         v.addWidget(c)
 
         c, cv = card()
@@ -433,6 +438,19 @@ class ConfigWindow(QMainWindow):
         if not allow:
             self.dev_info.setText(self.dev_info.text() + "\nRead-only: writes are off for this model.")
 
+    def _rename_config(self):
+        if not self.settings:
+            return
+        config = self.settings["system"].get("config", 0) + 1
+        names = [*self.app_settings["config_names"], "", "", "", ""]
+        name, ok = QInputDialog.getText(self, "Rename config", f"Name for config {config} (up to "
+                                        f"{appsettings.NAME_LENGTH} letters, kept on this PC):",
+                                        text=names[config - 1])
+        if ok:
+            appsettings.set_config_name(self.app_settings, config, name)
+            appsettings.save(self.app_settings)
+            self.refresh()
+
     def _switch_config(self, index: int):
         if not self.settings or index == self.settings["system"].get("config"):
             return
@@ -513,7 +531,7 @@ class ConfigWindow(QMainWindow):
             self.pages.setCurrentIndex(self._page_of[index])
             self.nav_group.button(nav_index).setChecked(True)
             return
-        if index in (KNOB_PAGE, AUTO_PAGE, STATS_PAGE, GAMEPAD_PAGE):   # attached by the app; nothing to show without it
+        if index in (KNOB_PAGE, AUTO_PAGE, STATS_PAGE, GAMEPAD_PAGE, GAME_PAGE):   # attached by the app; nothing to show without it
             self.nav_group.button(nav_index).setChecked(True)
             return
         self.pages.setCurrentIndex(0)
@@ -567,6 +585,22 @@ class ConfigWindow(QMainWindow):
         cv.addLayout(h)
         self.side_layout.insertWidget(self.side_layout.count() - 2, c)
 
+    def attach_updater(self, updater):
+        """The app's version at the bottom of the sidebar, with a link when a newer one is out."""
+        from app.version import VERSION
+        self.side_layout.addWidget(label(f"Version {VERSION}", "note"))
+        link = QPushButton()
+        link.setObjectName("link")
+        link.clicked.connect(updater.open_page)
+        self.side_layout.addWidget(link, 0, Qt.AlignLeft)
+
+        def show():
+            link.setText(f"Version {updater.available} is out: open the download page")
+            link.setVisible(bool(updater.available))
+
+        updater.changed.connect(show)
+        show()
+
     def attach_page(self, section: int, page):
         """Pages owned by the app (they keep working from the tray): Knob, Auto Switch."""
         self.pages.addWidget(page)
@@ -587,8 +621,10 @@ class ConfigWindow(QMainWindow):
             return
         cfg = self.settings["system"].get("config", 0)
         self.cfg_current.setText(f"Current: {cfg + 1}")
+        names = [*self.app_settings["config_names"], "", "", "", ""]
         for i, b in enumerate(self.cfg_group.buttons()):
             b.setChecked(i == cfg)
+            b.setText(f"  {i + 1}   {names[i] or 'Config'}".replace("&", "&&"))
         if self.backup_page.isVisible():
             self.backup_page.refresh_layout()
         panel = self.panel
